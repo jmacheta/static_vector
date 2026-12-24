@@ -1,0 +1,80 @@
+version: "0.2"
+language: en
+caseSensitive: false
+
+useGitignore: false # ensures better compatibility when used in multiple projects
+
+enabledFileTypes:
+ - cpp
+ - c
+ - markdown
+ - cmake
+ - json
+ - yaml
+
+files: /**
+ignorePaths:
+ - .clangd
+ - .clang-format
+ - .clang-tidy
+ - .cmake-format
+ - .cspell.yml
+ - .git/**
+ - build/**
+ - install/**
+ - .cpm-cache/**
+ - cmake/CPM.cmake # vendored third-party file, not ours to spell-check
+ - tests/fuzz/corpus/** # inputs the fuzzer made
+
+ignoreRegExpList:
+ - /-W(no)*[a-z]+/g # ignore compiler warning flags
+ - /-D[A-Z]+/g # ignore compiler define flags
+ - /\b[0-9a-f]{40,64}\b/g # commit and file hashes
+
+words:
+ - asan
+ - autobrief
+ - buildroot
+ - consteval
+ - constexpr
+ - constinit
+ - cplusplus
+ - crosscompiling
+ - ctest
+ - cxxflags
+ - dstatic
+ - eabi
+ - ecpp
+ - endforeach
+ - fpass
+ - fsanitize
+ - fstack
+ - ftrivial
+ - gcovr
+ - glibcxx
+ - gnueabihf
+ - grecord
+ - inplace
+ - jmacheta
+ - libc
+ - libcxx
+ - mabi
+ - macheta
+ - mainpage
+ - mcpu
+ - mdfile
+ - microcontrollers
+ - mspdbsrv
+ - msvc
+ - mthumb
+ - noexcept
+ - nullptr
+ - paramdoc
+ - penv
+ - psabi
+ - riscv
+ - rtti
+ - rvalues
+ - strequal
+ - winedebug
+ - zicsr
