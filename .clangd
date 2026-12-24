@@ -1,0 +1,48 @@
+# =============================================================================
+# clangd-only settings. The clang-tidy checks and their options live in .clang-tidy, which clangd reads too, so the editor and the
+# command line work from one configuration.
+# =============================================================================
+CompileFlags:
+  Add:
+   - -ferror-limit=0
+   - -Wall
+
+Index:
+  Background: Build
+
+InlayHints:
+  ParameterNames: true
+  DeducedTypes: true
+
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: None
+
+  # Parser-level diagnostics that fire on files parsed without a matching
+  # compile-database entry (e.g. standalone-opened headers), not real errors
+  # in our sources.
+  Suppress:
+    - invalid_token_after_toplevel_declarator
+    - undeclared_var_use
+    - constexpr_var_requires_const_init
+    - expected_unqualified_id
+
+---
+# =============================================================================
+# External dependencies (C++): styling is not our business there, and the tidy checks of .clang-tidy would only add noise.
+# =============================================================================
+If:
+  PathMatch:
+    - .*/\.cpm-cache/.*
+    - .*/build/[^/]+/_deps/.*
+Diagnostics:
+  ClangTidy:
+    Remove:
+      # Skip styling - not our code
+      - readability-*
+      - modernize-*
+      - cppcoreguidelines-*
+      - hicpp-*
+      - misc-*
+      - performance-*
+      - portability-*

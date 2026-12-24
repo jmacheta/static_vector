@@ -1,0 +1,339 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      fuzz_seconds:
+        description: Fuzzing time of each of the parallel processes
+        type: number
+        default: 120
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APT: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+
+jobs:
+  lint:
+    name: Formatting, spelling and documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - &checkout
+        name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The versions are fixed: another one formats differently.
+      - name: Install tools
+        run: |
+          pipx install clang-format==21.1.8
+          pipx install "cmakelang[YAML]==0.6.13"
+          $APT update && $APT install -y ninja-build doxygen
+
+      - name: clang-format
+        run: git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run -Werror
+
+      - name: cmake-format
+        if: always()
+        run: git ls-files '*CMakeLists.txt' '*.cmake' | grep -v CPM.cmake | xargs cmake-format -c .cmake-format --check
+
+      - name: cspell
+        if: always()
+        run: npx --yes cspell@10.7.0 lint --config .cspell.yml --no-progress "**"
+
+      - name: Doxygen without warnings
+        if: always()
+        run: |
+          cmake --preset native-gcc -DSTATIC_VECTOR_TESTS=OFF -DSTATIC_VECTOR_DOC=ON
+          cmake --build --preset native-gcc-debug --target static_vector_doc
+
+  clang-tidy:
+    name: clang-tidy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+
+      - &llvm21
+        name: Install Clang 21
+        timeout-minutes: 10
+        run: |
+          curl -fsSL --retry 3 --connect-timeout 30 --max-time 120 -o "$RUNNER_TEMP/llvm.sh" https://apt.llvm.org/llvm.sh
+          sudo bash "$RUNNER_TEMP/llvm.sh" 21
+          $APT install -y ninja-build clang-tidy-21
+          mkdir -p "$RUNNER_TEMP/compilers"
+          ln -s /usr/bin/clang-21 "$RUNNER_TEMP/compilers/clang"
+          ln -s /usr/bin/clang++-21 "$RUNNER_TEMP/compilers/clang++"
+          echo "$RUNNER_TEMP/compilers" >> "$GITHUB_PATH"
+
+      - &cpm-cache
+        name: Cache CPM packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cpm-cache
+          key: cpm-${{ runner.os }}-${{ hashFiles('cmake/requirements.cmake') }}
+
+      - name: Configure
+        run: cmake --preset native-clang
+
+      # One entry per file: the Debug one, and of the files built twice the one with the shortest command.
+      - name: clang-tidy
+        run: |
+          mkdir build/tidy
+          jq 'map(select((.output | contains("Debug")) and (.file | contains(".cpm-cache") | not))) | unique_by(.file)' \
+            build/native-clang/compile_commands.json > build/tidy/compile_commands.json
+          jq -r '.[].file' build/tidy/compile_commands.json |
+            xargs -P "$(nproc)" -I{} clang-tidy-21 -p build/tidy --quiet --warnings-as-errors='*' --header-filter='(src/include|tests)/' {}
+
+  linux:
+    name: linux (${{ matrix.name }}, C++${{ matrix.standard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GCC and the cross compilers come from setup-gcc-toolchain; the oldest supported versions are pinned, "latest" shows
+          # a new release that breaks the build.
+          - { name: GCC 12, preset: native-gcc, standard: 20, toolchain: x86_64-gcc, version: 12.5.0-1, cmake: 3.25.2 }
+          - { name: GCC 13, preset: native-gcc, standard: 23, toolchain: x86_64-gcc, version: 13.4.0-1 }
+          - { name: GCC 14, preset: native-gcc, standard: 23, toolchain: x86_64-gcc, version: 14.3.0-1 }
+          - { name: GCC latest, preset: native-gcc, standard: 20, toolchain: x86_64-gcc }
+          - { name: GCC latest, preset: native-gcc, standard: 23, toolchain: x86_64-gcc }
+          - { name: GCC latest, preset: native-gcc, standard: 26, toolchain: x86_64-gcc }
+          - { name: GCC latest without exceptions, preset: native-gcc-no-exceptions, standard: 20, toolchain: x86_64-gcc }
+          - { name: Clang 16, preset: native-clang, standard: 20, clang: 16 }
+          - { name: Clang 17, preset: native-clang, standard: 20, clang: 17 }
+          - { name: Clang 18, preset: native-clang, standard: 23, clang: 18 }
+          - { name: Clang latest, preset: native-clang, standard: 26, clang: latest }
+          - { name: Clang 18 with libc++, preset: native-clang-libcxx, standard: 20, clang: 18, packages: libc++-18-dev libc++abi-18-dev }
+          - { name: Clang latest with libc++, preset: native-clang-libcxx, standard: 23, clang: latest, libcxx: true }
+          - { name: ASan and UBSan, preset: native-asan, standard: 23, clang: 18 }
+          - { name: AArch64, preset: cross-aarch64, standard: 20, toolchain: aarch64-none-linux-gnu, packages: qemu-user }
+          - { name: big-endian AArch64, preset: cross-aarch64be, standard: 20, toolchain: aarch64_be-none-linux-gnu, packages: qemu-user }
+          - { name: 32-bit Arm, preset: cross-arm, standard: 20, toolchain: arm-none-linux-gnueabihf, packages: qemu-user }
+          - { name: RISC-V 64, preset: cross-riscv64, standard: 20, toolchain: riscv64-buildroot-linux-gnu, packages: qemu-user }
+          - { name: RISC-V 32, preset: cross-riscv32, standard: 20, toolchain: riscv32-buildroot-linux-gnu, packages: qemu-user }
+          - { name: Cortex-M0 bare metal, preset: bare-arm, standard: 20, toolchain: arm-none-eabi, vendor: arm, compile_only: true }
+          - { name: RV32IMC bare metal, preset: bare-riscv, standard: 20, toolchain: riscv-none-elf, compile_only: true }
+    steps:
+      - *checkout
+
+      - name: Install packages
+        timeout-minutes: 10
+        run: $APT update && $APT install -y ninja-build ${{ matrix.packages }} ${{ matrix.clang && matrix.clang != 'latest' && format('clang-{0}', matrix.clang) || '' }}
+
+      # The oldest supported version; the other jobs use the one of the runner.
+      - name: Install CMake
+        if: matrix.cmake
+        run: pipx install --force cmake==${{ matrix.cmake }} && echo "$(pipx environment --value PIPX_BIN_DIR)" >> "$GITHUB_PATH"
+
+      - name: Install the GCC toolchain
+        if: matrix.toolchain
+        timeout-minutes: 10
+        uses: jmacheta/setup-gcc-toolchain@3810e898bcd62c3a0b74e1cf7c655c87cc1d3b4d # v2.4.0
+        with:
+          toolchain: ${{ matrix.toolchain }}
+          vendor: ${{ matrix.vendor }}
+          version: ${{ matrix.version || 'latest' }}
+
+      # The presets call clang and clang++, so those names go first in PATH.
+      - name: Select Clang
+        if: matrix.clang
+        timeout-minutes: 10
+        run: |
+          version=${{ matrix.clang }}
+          if [ "$version" = latest ]; then
+            curl -fsSL --retry 3 --connect-timeout 30 --max-time 120 -o "$RUNNER_TEMP/llvm.sh" https://apt.llvm.org/llvm.sh
+            sudo bash "$RUNNER_TEMP/llvm.sh"
+            version=$(ls /usr/bin/clang-[0-9]* | sed 's|.*/clang-||' | sort -n | tail -1)
+            if [ "${{ matrix.libcxx }}" = true ]; then $APT install -y "libc++-$version-dev" "libc++abi-$version-dev"; fi
+          fi
+          mkdir -p "$RUNNER_TEMP/compilers"
+          ln -s "/usr/bin/clang-$version" "$RUNNER_TEMP/compilers/clang"
+          ln -s "/usr/bin/clang++-$version" "$RUNNER_TEMP/compilers/clang++"
+          echo "$RUNNER_TEMP/compilers" >> "$GITHUB_PATH"
+
+      - *cpm-cache
+
+      - name: Configure and build
+        run: |
+          cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build --preset ${{ matrix.preset }}-debug -- -k 0
+
+      - name: Test
+        if: ${{ !matrix.compile_only }}
+        run: ctest --preset ${{ matrix.preset }}-debug
+
+  macos:
+    name: macos (Apple Clang)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - run: command -v ninja || brew install ninja
+      - *cpm-cache
+      - name: Configure, build and test
+        run: cmake --workflow --preset macos-clang
+
+  windows:
+    name: windows (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: MSVC x64, preset: windows-msvc, runner: windows-latest, environment: vcvars64.bat }
+          - { name: MSVC ARM64, preset: windows-msvc, runner: windows-11-arm, environment: vcvarsarm64.bat }
+          - { name: clang-cl, preset: windows-clang-cl, runner: windows-latest, environment: vcvars64.bat }
+    steps:
+      - *checkout
+      - *cpm-cache
+
+      # The newest Visual Studio on the runner; its developer environment puts cl, ninja and cmake on PATH.
+      - name: Configure, build and test
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\${{ matrix.environment }}" || exit /b 1
+          if "${{ matrix.preset }}"=="windows-clang-cl" set "PATH=%VSDIR%\VC\Tools\Llvm\x64\bin;%PATH%"
+          cmake --workflow --preset ${{ matrix.preset }}
+
+  mingw:
+    name: windows (MinGW-w64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+
+      - name: Install the GCC toolchain
+        id: toolchain
+        timeout-minutes: 10
+        uses: jmacheta/setup-gcc-toolchain@3810e898bcd62c3a0b74e1cf7c655c87cc1d3b4d # v2.4.0
+        with:
+          toolchain: x86_64-w64-mingw32-gcc
+
+      - *cpm-cache
+
+      - name: Configure, build and test
+        shell: bash
+        run: |
+          command -v ninja || choco install ninja --no-progress
+          cmake --preset windows-mingw -DCMAKE_C_COMPILER=${{ steps.toolchain.outputs.prefix }}gcc -DCMAKE_CXX_COMPILER=${{ steps.toolchain.outputs.prefix }}g++
+          cmake --build --preset windows-mingw-debug
+          ctest --preset windows-mingw-debug
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - run: $APT update && $APT install -y ninja-build && pipx install gcovr==8.6
+      - *cpm-cache
+      - run: cmake --workflow --preset native-coverage
+
+      - name: Report
+        run: |
+          gcovr --root . --filter src/include/ --merge-lines --markdown "$GITHUB_STEP_SUMMARY" \
+            --txt --fail-under-line 95 build/native-coverage/tests
+
+  fuzz:
+    name: Fuzzing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - *checkout
+      - *llvm21
+      - *cpm-cache
+
+      - name: Restore the grown corpus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      - name: Build
+        run: |
+          cmake --preset native-fuzz
+          cmake --build --preset native-fuzz-debug --target static_vector_fuzzer static_vector_fuzz_driver
+
+      - name: Fuzz
+        run: |
+          mkdir -p build/corpus build/findings
+          pids=()
+          for process in $(seq "$(nproc)"); do
+            build/native-fuzz/tests/fuzz/Debug/static_vector_fuzzer build/corpus -max_len=256 -reload=10 \
+              -max_total_time=${{ inputs.fuzz_seconds || 120 }} -artifact_prefix=build/findings/ > "build/fuzz-$process.log" 2>&1 &
+            pids+=($!)
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          tail -n 25 build/fuzz-*.log
+          exit $status
+
+      # The operations to copy into a unit test.
+      - name: Print the findings
+        if: failure()
+        run: |
+          for finding in build/findings/*; do
+            echo "::group::$finding"
+            build/native-fuzz/tests/fuzz/Debug/static_vector_fuzz_driver "$finding" 2>&1 || true
+            echo "::endgroup::"
+          done
+
+      - name: Upload findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings
+          path: build/findings
+
+  mutation:
+    name: Mutation testing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MULL_RELEASE: https://github.com/mull-project/mull/releases/download/0.40.0
+    steps:
+      - *checkout
+      - *cpm-cache
+
+      - name: Install Mull and its Clang
+        timeout-minutes: 10
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -O "$MULL_RELEASE/Mull-0.40.0-ubuntu-amd64-24.04.deb" -O "$MULL_RELEASE/Mull-20-0.40.0-LLVM-20.1.2-ubuntu-amd64-24.04.deb"
+          printf '%s\n' \
+            "e4709a457ef536e486f32dcdf4d2b37e6633acad7dd81abd117b0a871107c96a  Mull-0.40.0-ubuntu-amd64-24.04.deb" \
+            "55fb63b37fd0db6fe5fadfa5928f11174b74c45e728bed9aa211129375275f34  Mull-20-0.40.0-LLVM-20.1.2-ubuntu-amd64-24.04.deb" | sha256sum --check --strict
+          $APT update && $APT install -y ninja-build clang-20 ./Mull-*.deb
+          mkdir -p compilers
+          ln -s /usr/bin/clang-20 compilers/clang
+          ln -s /usr/bin/clang++-20 compilers/clang++
+          echo "$RUNNER_TEMP/compilers" >> "$GITHUB_PATH"
+
+      - name: Build with mutants
+        run: |
+          export MULL_PLUGIN=/usr/lib/mull-ir-frontend-20
+          cmake --preset native-mutation
+          cmake --build --preset native-mutation-debug --target static_vector_ut
+
+      # The surviving mutants are listed in AGENTS.md; a lower score means a change that no test notices.
+      - name: Run the mutants
+        run: |
+          GTEST_FAIL_FAST=1 mull-runner --timeout 5000 --reporters IDE --mutation-score-threshold 93 \
+            build/native-mutation/tests/unit_tests/Debug/static_vector_ut

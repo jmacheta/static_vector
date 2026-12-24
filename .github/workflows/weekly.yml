@@ -1,0 +1,34 @@
+name: Weekly
+
+# The whole CI again with the compilers released since, longer fuzzing, and FreeBSD in a virtual machine.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    with:
+      fuzz_seconds: 3000
+
+  freebsd:
+    name: FreeBSD (Clang)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure, build and test
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          usesh: true
+          prepare: pkg install -y cmake ninja git
+          run: cmake --workflow --preset native-clang

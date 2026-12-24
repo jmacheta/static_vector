@@ -1,0 +1,86 @@
+# clang-tidy checks and options, one configuration for the editor (clangd reads this file) and for the command line.
+# The deny-list is deliberate: conventions of other ecosystems, aliases of checks listed by their real name, checks that push toward
+# the Guideline Support Library, and those that contradict what a container has to do (union storage, implicit constructors of
+# std::vector, pointer iterators). Tests relax more in tests/.clang-tidy.
+Checks: >-
+  *,
+  -abseil-*,
+  -altera-*,
+  -android-*,
+  -fuchsia-*,
+  -google-*,
+  -llvm*,
+  -zircon-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -modernize-use-trailing-return-type,
+  -misc-non-private-member-variables-in-classes,
+  -misc-include-cleaner,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -hicpp-no-array-decay,
+  -cppcoreguidelines-pro-type-union-access,
+  -cppcoreguidelines-missing-std-forward,
+  -cppcoreguidelines-avoid-c-arrays,
+  -hicpp-avoid-c-arrays,
+  -modernize-avoid-c-arrays,
+  -hicpp-explicit-conversions
+CheckOptions:
+  - key: readability-magic-numbers.IgnoreBitFieldsWidths
+    value: 'true'
+  - key: readability-magic-numbers.IgnoreTypeAliases
+    value: 'true'
+  - key: readability-magic-numbers.IgnoreUserDefinedLiterals
+    value: 'true'
+  - key: readability-magic-numbers.IgnoredIntegerValues
+    value: '0;1;2;3;4;8;16;32;64;128;255;256;512;1024'
+  - key: readability-magic-numbers.IgnoredFloatingPointValues
+    value: '0.0;0.5;1.0'
+  - key: readability-braces-around-statements.ShortStatementLines
+    value: '0'
+  - key: readability-function-cognitive-complexity.Threshold
+    value: '30'
+  # Flag only adjacent parameters of the same type
+  - key: bugprone-easily-swappable-parameters.ModelImplicitConversions
+    value: 'false'
+  - key: readability-implicit-bool-conversion.UseUpperCaseLiteralSuffix
+    value: 'true'
+  - key: readability-implicit-bool-conversion.AllowLogicalOperatorConversion
+    value: 'true'
+  # Identifier naming Rules: lower_case by default. UPPER_CASE reserved for macros. CamelCase for Template parameters.
+  - key: readability-identifier-length.MinimumVariableNameLength
+    value: '3'
+  - key: readability-identifier-length.MinimumParameterNameLength
+    value: '3'
+  - key: readability-identifier-length.MinimumLoopCounterNameLength
+    value: '1'
+  - key: readability-identifier-length.IgnoredVariableNames
+    value: '^(ec|id|ip|ok|it)$'
+  - key: readability-identifier-length.IgnoredParameterNames
+    value: '^(ec|id|ip|ok)$'
+  - key: readability-identifier-naming.DefaultCase
+    value: lower_case
+  - key: readability-identifier-naming.MacroDefinitionCase
+    value: UPPER_CASE
+  - key: readability-identifier-naming.EnumConstantCase
+    value: UPPER_CASE
+  - key: readability-identifier-naming.ScopedEnumConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.EnumCase
+    value: lower_case
+  - key: readability-identifier-naming.ClassCase
+    value: lower_case
+  - key: readability-identifier-naming.StructCase
+    value: lower_case
+  - key: readability-identifier-naming.UnionCase
+    value: lower_case
+  - key: readability-identifier-naming.TemplateParameterCase
+    value: CamelCase
+  - key: readability-identifier-naming.TypeAliasCase
+    value: lower_case
+  - key: readability-identifier-naming.TypedefCase
+    value: lower_case
+  - key: readability-identifier-naming.ConceptCase
+    value: lower_case

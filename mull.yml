@@ -1,0 +1,10 @@
+# Mutation testing. Read by the Mull compiler plugin and by mull-runner.
+mutators:
+  - cxx_comparison
+  - cxx_boundary
+  - cxx_arithmetic
+  - cxx_logical
+  - cxx_remove_void_call
+  - cxx_remove_negation
+includePaths:
+  - .*/src/include/ecpp/.*

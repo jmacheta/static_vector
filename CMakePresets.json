@@ -1,52 +1,516 @@
 {
     "version": 6,
-    "cmakeMinimumRequired": {
-        "major": 3,
-        "minor": 20,
-        "patch": 0
-    },
-    "include": [],
+    "include": [
+        "cmake/common_presets.json",
+        "cmake/emulator_presets.json",
+        "cmake/bare_metal_presets.json",
+        "cmake/wine_presets.json"
+    ],
     "configurePresets": [
         {
-            "name": "default",
-            "displayName": "Default",
-            "description": "Default build configuration",
-            "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build",
-            "installDir": "${sourceDir}/build/install",
+            "name": "native-gcc",
+            "displayName": "Linux native (GCC)",
+            "description": "Native Linux build using GCC",
+            "inherits": "gcc"
+        },
+        {
+            "name": "native-clang",
+            "displayName": "Linux native (Clang)",
+            "description": "Native Linux build using Clang",
+            "inherits": "clang"
+        },
+        {
+            "name": "native-clang-libcxx",
+            "displayName": "Linux native (Clang, libc++)",
+            "description": "Native Linux build using Clang and libc++",
+            "inherits": "clang",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_C_FLAGS": "-Werror -Wall -Wextra -Wpedantic -Wunused-parameter -Winit-self -Wcast-align -Wconversion -Wnull-dereference -Wduplicated-cond  -Wsign-conversion -Wlogical-op"
+                "CMAKE_EXE_LINKER_FLAGS": "-stdlib=libc++"
+            },
+            "environment": {
+                "STATIC_VECTOR_EXTRA_CXXFLAGS": "-stdlib=libc++"
+            }
+        },
+        {
+            "name": "native-asan",
+            "displayName": "Linux native (ASan+UBSan)",
+            "description": "Native Linux build using Clang, instrumented with AddressSanitizer and UndefinedBehaviorSanitizer",
+            "inherits": "clang",
+            "cacheVariables": {
+                "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+            },
+            "environment": {
+                "STATIC_VECTOR_EXTRA_CXXFLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -g -O1"
+            }
+        },
+        {
+            "name": "native-gcc-no-exceptions",
+            "displayName": "Linux native (GCC, -fno-exceptions -fno-rtti)",
+            "description": "Native Linux build using GCC with exceptions and RTTI disabled in every target",
+            "inherits": "gcc",
+            "environment": {
+                "STATIC_VECTOR_EXTRA_CXXFLAGS": "-fno-exceptions -fno-rtti"
+            }
+        },
+        {
+            "name": "native-coverage",
+            "displayName": "Linux native (GCC, coverage)",
+            "description": "Native Linux build using GCC instrumented for gcovr",
+            "inherits": "gcc",
+            "cacheVariables": {
+                "CMAKE_CXX_FLAGS_DEBUG": "-g -O0"
+            },
+            "environment": {
+                "STATIC_VECTOR_EXTRA_CXXFLAGS": "--coverage -DNDEBUG"
+            }
+        },
+        {
+            "name": "native-fuzz",
+            "displayName": "Linux native (Clang, libFuzzer, ASan+UBSan)",
+            "description": "The differential fuzz target as a libFuzzer executable",
+            "inherits": "clang",
+            "cacheVariables": {
+                "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
+                "STATIC_VECTOR_FUZZ": "ON"
+            },
+            "environment": {
+                "STATIC_VECTOR_EXTRA_CXXFLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all -g -O1"
+            }
+        },
+        {
+            "name": "native-mutation",
+            "displayName": "Linux native (Clang, Mull)",
+            "description": "The unit tests with the mutants of Mull compiled in; MULL_PLUGIN names mull-ir-frontend of the same LLVM version",
+            "inherits": "clang",
+            "cacheVariables": {
+                "CMAKE_CXX_FLAGS_DEBUG": "-g -O0 -DNDEBUG"
+            },
+            "environment": {
+                "STATIC_VECTOR_EXTRA_CXXFLAGS": "-grecord-command-line -fpass-plugin=$penv{MULL_PLUGIN}"
+            }
+        },
+        {
+            "name": "macos-clang",
+            "displayName": "macOS native (Apple Clang)",
+            "description": "Native macOS build using the Xcode Clang and libc++",
+            "inherits": "clang"
+        },
+        {
+            "name": "windows-msvc",
+            "displayName": "Windows native (MSVC)",
+            "description": "Native Windows build using MSVC, from a developer command prompt; static CRT to match GoogleTest's default",
+            "inherits": "common",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "cl",
+                "CMAKE_CXX_COMPILER": "cl",
+                "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            },
+            "environment": {
+                "CXXFLAGS": "/W4 /permissive- /Zc:__cplusplus /utf-8 /EHsc"
+            }
+        },
+        {
+            "name": "windows-clang-cl",
+            "displayName": "Windows native (clang-cl)",
+            "description": "Native Windows build using clang-cl and lld-link, from a developer command prompt; static CRT to match GoogleTest's default",
+            "inherits": "common",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang-cl",
+                "CMAKE_CXX_COMPILER": "clang-cl",
+                "CMAKE_LINKER": "lld-link",
+                "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            },
+            "environment": {
+                "CXXFLAGS": "/W4 /permissive- /utf-8 -Wpedantic -Wunused-parameter -Winit-self -Wcast-align -Wconversion -Wnull-dereference -Wsign-conversion /Zc:__cplusplus /EHsc"
+            }
+        },
+        {
+            "name": "windows-mingw",
+            "displayName": "Windows native (MinGW-w64)",
+            "description": "Native Windows build using the GCC of MinGW-w64, linked statically",
+            "inherits": "gcc",
+            "cacheVariables": {
+                "CMAKE_EXE_LINKER_FLAGS": "-static"
             }
         }
     ],
     "buildPresets": [
         {
-            "name": "testing",
-            "configurePreset": "default",
-            "targets": [
-                "static_vector_ut"
-            ]
+            "name": "native-gcc-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-gcc",
+            "configuration": "Debug"
         },
         {
-            "name": "install",
-            "configurePreset": "default",
-            "targets": [
-                "install"
-            ]
+            "name": "native-clang-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-clang",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-clang-libcxx-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-clang-libcxx",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-asan-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-asan",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-gcc-no-exceptions-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-gcc-no-exceptions",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-coverage-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-coverage",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-fuzz-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-fuzz",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-mutation-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "native-mutation",
+            "configuration": "Debug"
+        },
+        {
+            "name": "macos-clang-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "macos-clang",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-msvc-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "windows-msvc",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-clang-cl-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "windows-clang-cl",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-mingw-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "windows-mingw",
+            "configuration": "Debug"
         }
     ],
     "testPresets": [
         {
-            "name": "testing",
-            "configurePreset": "default",
-            "output": {
-                "outputOnFailure": true
-            },
-            "execution": {
-                "noTestsAction": "error",
-                "stopOnFailure": true
-            }
+            "name": "native-gcc-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "native-gcc",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-clang-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "native-clang",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-clang-libcxx-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "native-clang-libcxx",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-asan-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "native-asan",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-gcc-no-exceptions-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "native-gcc-no-exceptions",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-coverage-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "native-coverage",
+            "configuration": "Debug"
+        },
+        {
+            "name": "native-fuzz-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "native-fuzz",
+            "configuration": "Debug"
+        },
+        {
+            "name": "macos-clang-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "macos-clang",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-msvc-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "windows-msvc",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-clang-cl-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "windows-clang-cl",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-mingw-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "windows-mingw",
+            "configuration": "Debug"
+        }
+    ],
+    "workflowPresets": [
+        {
+            "name": "native-gcc",
+            "displayName": "Linux native (GCC)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-gcc"
+                },
+                {
+                    "type": "build",
+                    "name": "native-gcc-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "native-gcc-debug"
+                }
+            ]
+        },
+        {
+            "name": "native-clang",
+            "displayName": "Linux native (Clang)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-clang"
+                },
+                {
+                    "type": "build",
+                    "name": "native-clang-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "native-clang-debug"
+                }
+            ]
+        },
+        {
+            "name": "native-clang-libcxx",
+            "displayName": "Linux native (Clang, libc++)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-clang-libcxx"
+                },
+                {
+                    "type": "build",
+                    "name": "native-clang-libcxx-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "native-clang-libcxx-debug"
+                }
+            ]
+        },
+        {
+            "name": "native-asan",
+            "displayName": "Linux native (ASan+UBSan)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-asan"
+                },
+                {
+                    "type": "build",
+                    "name": "native-asan-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "native-asan-debug"
+                }
+            ]
+        },
+        {
+            "name": "native-gcc-no-exceptions",
+            "displayName": "Linux native (GCC, -fno-exceptions -fno-rtti)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-gcc-no-exceptions"
+                },
+                {
+                    "type": "build",
+                    "name": "native-gcc-no-exceptions-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "native-gcc-no-exceptions-debug"
+                }
+            ]
+        },
+        {
+            "name": "native-coverage",
+            "displayName": "Linux native (GCC, coverage)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-coverage"
+                },
+                {
+                    "type": "build",
+                    "name": "native-coverage-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "native-coverage-debug"
+                }
+            ]
+        },
+        {
+            "name": "native-fuzz",
+            "displayName": "Linux native (Clang, libFuzzer, ASan+UBSan)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-fuzz"
+                },
+                {
+                    "type": "build",
+                    "name": "native-fuzz-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "native-fuzz-debug"
+                }
+            ]
+        },
+        {
+            "name": "native-mutation",
+            "displayName": "Linux native (Clang, Mull)",
+            "description": "Configure, build [Debug]",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "native-mutation"
+                },
+                {
+                    "type": "build",
+                    "name": "native-mutation-debug"
+                }
+            ]
+        },
+        {
+            "name": "macos-clang",
+            "displayName": "macOS native (Apple Clang)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "macos-clang"
+                },
+                {
+                    "type": "build",
+                    "name": "macos-clang-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "macos-clang-debug"
+                }
+            ]
+        },
+        {
+            "name": "windows-msvc",
+            "displayName": "Windows native (MSVC)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "windows-msvc"
+                },
+                {
+                    "type": "build",
+                    "name": "windows-msvc-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "windows-msvc-debug"
+                }
+            ]
+        },
+        {
+            "name": "windows-clang-cl",
+            "displayName": "Windows native (clang-cl)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "windows-clang-cl"
+                },
+                {
+                    "type": "build",
+                    "name": "windows-clang-cl-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "windows-clang-cl-debug"
+                }
+            ]
+        },
+        {
+            "name": "windows-mingw",
+            "displayName": "Windows native (MinGW-w64)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "windows-mingw"
+                },
+                {
+                    "type": "build",
+                    "name": "windows-mingw-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "windows-mingw-debug"
+                }
+            ]
         }
     ]
 }

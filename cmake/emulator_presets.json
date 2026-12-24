@@ -1,0 +1,244 @@
+{
+    "version": 6,
+    "include": [
+        "common_presets.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "cross-common",
+            "hidden": true,
+            "inherits": "gcc",
+            "description": "Cross build for Linux whose tests run in QEMU user mode; linked statically, so QEMU needs no target sysroot",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_NAME": "Linux",
+                "CMAKE_EXE_LINKER_FLAGS": "-static"
+            }
+        },
+        {
+            "name": "cross-aarch64",
+            "displayName": "AArch64 Linux in QEMU",
+            "description": "AArch64 cross build, tests in QEMU user mode",
+            "inherits": "cross-common",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+                "CMAKE_C_COMPILER": "aarch64-none-linux-gnu-gcc",
+                "CMAKE_CXX_COMPILER": "aarch64-none-linux-gnu-g++",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-aarch64"
+            }
+        },
+        {
+            "name": "cross-aarch64be",
+            "displayName": "Big-endian AArch64 Linux in QEMU",
+            "description": "Big-endian AArch64 cross build, tests in QEMU user mode",
+            "inherits": "cross-common",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "aarch64_be",
+                "CMAKE_C_COMPILER": "aarch64_be-none-linux-gnu-gcc",
+                "CMAKE_CXX_COMPILER": "aarch64_be-none-linux-gnu-g++",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-aarch64_be"
+            }
+        },
+        {
+            "name": "cross-arm",
+            "displayName": "32-bit Arm Linux in QEMU",
+            "description": "32-bit Arm cross build, tests in QEMU user mode",
+            "inherits": "cross-common",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "arm",
+                "CMAKE_C_COMPILER": "arm-none-linux-gnueabihf-gcc",
+                "CMAKE_CXX_COMPILER": "arm-none-linux-gnueabihf-g++",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-arm"
+            }
+        },
+        {
+            "name": "cross-riscv64",
+            "displayName": "RISC-V 64 Linux in QEMU",
+            "description": "RISC-V 64 cross build, tests in QEMU user mode",
+            "inherits": "cross-common",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+                "CMAKE_C_COMPILER": "riscv64-buildroot-linux-gnu-gcc",
+                "CMAKE_CXX_COMPILER": "riscv64-buildroot-linux-gnu-g++",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-riscv64"
+            }
+        },
+        {
+            "name": "cross-riscv32",
+            "displayName": "RISC-V 32 Linux in QEMU",
+            "description": "RISC-V 32 cross build, tests in QEMU user mode",
+            "inherits": "cross-common",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+                "CMAKE_C_COMPILER": "riscv32-buildroot-linux-gnu-gcc",
+                "CMAKE_CXX_COMPILER": "riscv32-buildroot-linux-gnu-g++",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-riscv32"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "cross-aarch64-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "cross-aarch64",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-aarch64be-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "cross-aarch64be",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-arm-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "cross-arm",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-riscv64-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "cross-riscv64",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-riscv32-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "cross-riscv32",
+            "configuration": "Debug"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "cross-aarch64-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "cross-aarch64",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-aarch64be-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "cross-aarch64be",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-arm-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "cross-arm",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-riscv64-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "cross-riscv64",
+            "configuration": "Debug"
+        },
+        {
+            "name": "cross-riscv32-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "cross-riscv32",
+            "configuration": "Debug"
+        }
+    ],
+    "workflowPresets": [
+        {
+            "name": "cross-aarch64",
+            "displayName": "AArch64 Linux in QEMU",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "cross-aarch64"
+                },
+                {
+                    "type": "build",
+                    "name": "cross-aarch64-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "cross-aarch64-debug"
+                }
+            ]
+        },
+        {
+            "name": "cross-aarch64be",
+            "displayName": "Big-endian AArch64 Linux in QEMU",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "cross-aarch64be"
+                },
+                {
+                    "type": "build",
+                    "name": "cross-aarch64be-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "cross-aarch64be-debug"
+                }
+            ]
+        },
+        {
+            "name": "cross-arm",
+            "displayName": "32-bit Arm Linux in QEMU",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "cross-arm"
+                },
+                {
+                    "type": "build",
+                    "name": "cross-arm-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "cross-arm-debug"
+                }
+            ]
+        },
+        {
+            "name": "cross-riscv64",
+            "displayName": "RISC-V 64 Linux in QEMU",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "cross-riscv64"
+                },
+                {
+                    "type": "build",
+                    "name": "cross-riscv64-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "cross-riscv64-debug"
+                }
+            ]
+        },
+        {
+            "name": "cross-riscv32",
+            "displayName": "RISC-V 32 Linux in QEMU",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "cross-riscv32"
+                },
+                {
+                    "type": "build",
+                    "name": "cross-riscv32-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "cross-riscv32-debug"
+                }
+            ]
+        }
+    ]
+}

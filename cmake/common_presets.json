@@ -1,0 +1,69 @@
+{
+    "version": 6,
+    "configurePresets": [
+        {
+            "name": "common",
+            "hidden": true,
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_CONFIGURATION_TYPES": "Release;Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_CXX_SCAN_FOR_MODULES": "OFF"
+            },
+            "environment": {
+                "CPM_SOURCE_CACHE": "${sourceDir}/.cpm-cache",
+                "CPM_USE_NAMED_CACHE_DIRECTORIES": "ON"
+            }
+        },
+        {
+            "name": "gcc-clang-common",
+            "hidden": true,
+            "inherits": "common",
+            "cacheVariables": {
+                "CMAKE_CXX_FLAGS_DEBUG": "-g -Og -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -ftrivial-auto-var-init=pattern"
+            },
+            "environment": {
+                "STATIC_VECTOR_WARNINGS": "-Wall -Wextra -Wpedantic -Wunused-parameter -Winit-self -Wcast-align -Wconversion -Wnull-dereference -Wsign-conversion -Wno-psabi $env{STATIC_VECTOR_GCC_WARNINGS}",
+                "STATIC_VECTOR_GCC_WARNINGS": "-Wduplicated-cond -Wlogical-op",
+                "STATIC_VECTOR_EXTRA_CXXFLAGS": "",
+                "CXXFLAGS": "$env{STATIC_VECTOR_WARNINGS} $env{STATIC_VECTOR_EXTRA_CXXFLAGS}"
+            }
+        },
+        {
+            "name": "gcc",
+            "hidden": true,
+            "inherits": "gcc-clang-common",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "gcc",
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        },
+        {
+            "name": "clang",
+            "hidden": true,
+            "inherits": "gcc-clang-common",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++"
+            },
+            "environment": {
+                "STATIC_VECTOR_GCC_WARNINGS": ""
+            }
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "test-common",
+            "hidden": true,
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error",
+                "stopOnFailure": false,
+                "jobs": 8
+            }
+        }
+    ]
+}

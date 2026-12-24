@@ -1,29 +1,15 @@
-cmake_policy(SET CMP0135 NEW)
+add_library(static_vector_test_support INTERFACE)
+target_sources(static_vector_test_support INTERFACE FILE_SET HEADERS BASE_DIRS include FILES include/test_support.hpp)
+target_link_libraries(static_vector_test_support INTERFACE ecpp::static_vector)
 
-include(FetchContent)
+# Tests by static_assert: compiling them is running them, on bare metal too.
+add_library(static_vector_compile_time_tests OBJECT compile_time_tests.cpp)
+target_link_libraries(static_vector_compile_time_tests PRIVATE ecpp::static_vector)
 
-FetchContent_Declare(
-  googletest URL https://github.com/google/googletest/archive/main.zip FIND_PACKAGE_ARGS NAMES
-                 GTest
-)
-
-FetchContent_MakeAvailable(googletest)
-
-include(GoogleTest)
-
-add_executable(
-  static_vector_ut
-  01_construction.cpp
-  # 02_assignment.cpp
-  # 03_access.cpp
-  04_iterators.cpp
-  05_capacity.cpp
-  06_modifiers.cpp
-  07_non_member_functions.cpp
-)
-
-target_include_directories(static_vector_ut PUBLIC include)
-target_link_libraries(static_vector_ut static_vector GTest::gtest_main)
-target_link_options(static_vector_ut PUBLIC -pthread)
-
-gtest_discover_tests(static_vector_ut)
+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  add_subdirectory(unit_tests)
+  add_subdirectory(fuzz)
+  if (STATIC_VECTOR_INSTALL)
+    add_subdirectory(install)
+  endif ()
+endif ()

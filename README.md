@@ -1,69 +1,184 @@
-# Drop-in replacement for std::vector with built-in storage
+# static_vector
 
-This package provides single-header C++20 library that defines container with std::vector interface, which uses statically_allocated storage instead of std::allocator.
+**The `std::vector` you know, without the heap.**
 
-[![Build status](https://github.com/jmacheta/static_vector/actions/workflows/cpp_unit_tests.yml/badge.svg)](https://github.com/jmacheta/static_vector/actions/workflows/cpp_unit_tests.yml)
+[![CI](https://github.com/jmacheta/static_vector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jmacheta/static_vector/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/jmacheta/static_vector/badges/coverage.json)](https://github.com/jmacheta/static_vector/actions/workflows/coverage_badge.yml)
+[![Release](https://img.shields.io/github/v/release/jmacheta/static_vector)](https://github.com/jmacheta/static_vector/releases/latest)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20%20%7C%2023%20%7C%2026-blue?logo=cplusplus)](https://en.cppreference.com/w/cpp/20)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20bare%20metal-lightgrey)](https://github.com/jmacheta/static_vector#tested-everywhere)
+[![License: MIT](https://img.shields.io/github/license/jmacheta/static_vector)](LICENSE.txt)
+
+`ecpp::static_vector<T, N>` stores up to `N` elements right inside the object. Same members, same iterators, same results as
+`std::vector`, but no allocation, ever. One header, no dependencies, at home on a Cortex-M0 and on a server.
+
+```cpp
+#include <ecpp/static_vector.hpp>
+
+ecpp::static_vector<int, 8> values{1, 2, 3}; // space for 8 elements, 3 in use
+
+values.push_back(4);
+values.insert(values.begin(), 0);
+values.append_range(std::array{5, 6});
+erase_if(values, [](int value) { return value % 2 != 0; }); // 0 2 4 6
+```
+
+## Why static_vector?
+
+- **Nothing new to learn.** Every member of the C++23 `std::vector` except the allocator. Swap the type, keep the code.
+- **No heap.** Memory use is known at compile time, and the only overhead is one `std::size_t`.
+- **Full is not fatal.** `push_back` throws and leaves the elements unchanged; `try_push_back` just returns a null pointer.
+- **`constexpr` all the way.** Every operation works in constant expressions, with any element type. Lookup tables of trivially
+  destructible elements can be `constexpr` variables.
+- **Ready for embedded.** No exceptions or RTTI needed, and empty static containers need no run-time initialization.
+- **Tested against the real thing.** One test suite runs on both containers, and a fuzzer compares them operation by operation.
+
+| | `std::array` | `std::vector` | `std::inplace_vector` | `ecpp::static_vector` |
+| --- | :---: | :---: | :---: | :---: |
+| No heap | ✅ | ❌ | ✅ | ✅ |
+| Variable size | ❌ | ✅ | ✅ | ✅ |
+| Works in C++20 | ✅ | ✅ | ❌ (C++26) | ✅ |
+| Grows beyond a fixed capacity | ❌ | ✅ | ❌ | ❌ |
+
 ## Installation
 
-The easiest way is to use built-in CMake FetchContent:
+CMake 3.25 or newer is required. Pick your way:
+
+<details open>
+<summary><b>CPM.cmake</b></summary>
+
+With [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) included in your project:
+
+```cmake
+CPMAddPackage("gh:jmacheta/static_vector@2.0.0")
+
+target_link_libraries(my_target PRIVATE ecpp::static_vector)
+```
+
+</details>
+
+<details>
+<summary><b>FetchContent</b></summary>
 
 ```cmake
 include(FetchContent)
 FetchContent_Declare(
-    ecpp_static_vector
-    GIT_REPOSITORY https://github.com/jmacheta/static_vector.git
-    GIT_TAG main
+  static_vector
+  GIT_REPOSITORY https://github.com/jmacheta/static_vector.git
+  GIT_TAG v2.0.0
 )
+FetchContent_MakeAvailable(static_vector)
 
-FetchContent_MakeAvailable(ecpp_static_vector)
+target_link_libraries(my_target PRIVATE ecpp::static_vector)
 ```
 
-Then add a dependency to your target:
+</details>
+
+<details>
+<summary><b>find_package</b></summary>
+
+Install the library once:
+
+```sh
+git clone --branch v2.0.0 https://github.com/jmacheta/static_vector.git
+cmake -S static_vector -B static_vector/build -DSTATIC_VECTOR_TESTS=OFF
+cmake --install static_vector/build --prefix /your/prefix
+```
+
+Then, with `/your/prefix` in `CMAKE_PREFIX_PATH`:
 
 ```cmake
-target_link_libraries(my_target PUBLIC ecpp_static_vector)
+find_package(static_vector 2.0 REQUIRED)
+
+target_link_libraries(my_target PRIVATE ecpp::static_vector)
 ```
 
-## Usage
+</details>
 
-The API of the component is compatible with std::vector one. I tried to implement every method in a meaningful way.
-The main difference is a class declaration - You need to provide vector's capacity that will be built into it:
+<details>
+<summary><b>Just the header</b></summary>
+
+Copy [static_vector.hpp](src/include/ecpp/static_vector.hpp) to a directory `ecpp/` on your include path. It needs only the
+standard library.
+
+</details>
+
+## When the container is full
 
 ```cpp
-#include <ecpp/static_vector>
+values.push_back(42); // throws std::length_error; calls std::abort() in builds without exceptions
 
-ecpp::static_vector<int, 20> vec; // Creates static_vector with capacity to store 20 elements of type int
-```
-
-Now you can use it as you would use a std::vector. Please note that in order to avoid UB/throwing, you should check the size before each emplace/insertion:
-
-```cpp
-if(vec.size() < vec.capacity()) {
-    vec.push_back(42);
-} else {
-    // Well... do anything but insertion ;)
+if(values.try_push_back(42) == nullptr) {
+  // full, nothing was added
 }
+
+values.unchecked_push_back(42); // the caller guarantees the space; checked by assert only
 ```
 
-If you are not sure, whether you need statically allocated storage, you can create a type alias to switch between static_vector and std::vector as you will:
+The `try_` and `unchecked_` functions come from `std::inplace_vector` of C++26. Code that uses them does not compile with
+`std::vector`.
+
+## Differences from std::vector
+
+| Subject | `ecpp::static_vector` |
+| --- | --- |
+| Capacity | Always the template argument; `reserve` only checks it and `shrink_to_fit` does nothing |
+| Move and swap | Element by element: linear time, iterators and references do not follow the elements; `noexcept` only if the operations of `T` are |
+| Allocator | None: no `allocator_type`, no `get_allocator()`, no constructors that take one |
+| `std::erase`, `std::erase_if` | Call `erase(values, x)` and `erase_if(values, predicate)` without `std::` |
+| Element type | Must be complete where the container is declared |
+| Class template argument deduction | Not available, the capacity cannot be deduced |
+| `static_vector<bool, N>` | An ordinary container of `bool`, not a bit set |
+| Violated preconditions | Caught by `assert`, for example `values[values.size()]` |
+
+The range members (`append_range`, `insert_range`, `assign_range`) work in C++20 too. The `std::from_range` constructor needs a
+standard library that has the tag.
+
+To switch between static and dynamic storage, use an alias:
 
 ```cpp
-    inline constexpr std::size_t use_dynamic_storage{std::numeric_limits<std::size_t>::max()}; ///< Token to force dynamically allocated storage, instead of static one
+inline constexpr std::size_t use_dynamic_storage = std::numeric_limits<std::size_t>::max();
 
-    /**
-     * @brief vector type that may use either statically, or dynamically allocated storage
-     *
-     * @tparam T value type
-     * @tparam capacity Storage capacity (static_vector). When use_dynamic_storage is passed, changes to std::vector with dynamic allocation
-     */
-    template<class T, std::size_t capacity> class maybe_static_vector : public std::type_identity<static_vector<T, capacity>> {};
-    template<class T> class maybe_static_vector<T, use_dynamic_storage> : public std::type_identity<std::vector<T>> {};
-
-    template<class T, std::size_t capacity> using maybe_static_vector_t = typename maybe_static_vector<T, capacity>::type;
+template <typename T, std::size_t Capacity>
+using maybe_static_vector = std::conditional_t<Capacity == use_dynamic_storage, std::vector<T>,
+                                               ecpp::static_vector<T, Capacity == use_dynamic_storage ? 0 : Capacity>>;
 ```
 
-## Limitations
+## Tested everywhere
 
-- Non-member functions are NOT defined in namespace std. If you need them, use __using namespace__.
-- _reserve_ method is a NO-OP (unless you exceed capacity - then it throws)
-- shrink_to_fit is a NO-OP
+| Target | Compilers |
+| --- | --- |
+| Linux x86-64 | GCC 12 and newer, Clang 16 and newer, with libstdc++ and libc++ |
+| Windows x64, ARM64 | MSVC; on x64 also clang-cl and MinGW-w64 |
+| macOS (Apple silicon) | Apple Clang |
+| FreeBSD | Clang, in the weekly run |
+| AArch64 (also big-endian), 32-bit Arm, RISC-V 32 and 64 | GCC, tests run in QEMU |
+| Bare metal: Cortex-M0, RV32IMC | GCC, compile-time tests |
+
+Every pull request also passes AddressSanitizer and UndefinedBehaviorSanitizer, fuzzing, mutation testing and clang-tidy.
+
+## Migrating from 1.0
+
+The header and the target keep their names. What may need attention:
+
+- `static_vector<int, N>(n)` now sets the elements to zero, as `std::vector` does.
+- A container that was moved from is empty.
+- `storage_container_type` and the macro `ECPP_STATIC_VECTOR_THROW` are gone.
+- `emplace` in the middle, `insert` of an element of the same container, `swap` of types such as `std::string`, and the result
+  of `erase(values, x)` were wrong in 1.0 and are fixed.
+- CMake 3.25 is required, and the installed package moved to `lib/cmake/static_vector`.
+
+## Documentation and contributing
+
+Bug reports and pull requests are welcome. [AGENTS.md](AGENTS.md) describes how to build, test and change the library.
+
+To generate the API reference with Doxygen:
+
+```sh
+cmake --preset native-gcc -DSTATIC_VECTOR_DOC=ON
+cmake --build --preset native-gcc-debug --target static_vector_doc
+```
+
+## License
+
+[MIT](LICENSE.txt)
