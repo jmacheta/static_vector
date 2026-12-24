@@ -1,0 +1,71 @@
+# AGENTS.md
+
+How to work on this repository. [README.md](README.md) describes the library itself.
+
+## Where things are
+
+| Path | Contents |
+| --- | --- |
+| `src/include/ecpp/static_vector.hpp` | The library: documented declarations first, details and definitions after them |
+| `tests/unit_tests/` | Google Test. The files in `shared_tests` run on `static_vector` and, as `std_vector_ut`, on `std::vector` |
+| `tests/compile_time_tests.cpp` | Tests by `static_assert`, the only ones that bare-metal builds have |
+| `tests/fuzz/` | Differential fuzz target (`static_vector` against `std::vector`), its corpus, and a replay for `ctest` |
+| `tests/install/` | Installs the package and builds a consumer with `find_package` |
+| `cmake/*_presets.json` | Shared presets, and those for QEMU, bare metal and Wine |
+
+## Commands
+
+```sh
+cmake --workflow --preset native-gcc     # configure, build and test
+ctest --preset native-gcc-debug -R insert
+```
+
+Other presets: `native-clang`, `native-clang-libcxx`, `native-asan`, `native-gcc-no-exceptions`, `native-coverage`, `macos-clang`,
+`windows-msvc`, `windows-clang-cl`, `windows-mingw`, `cross-*` (QEMU user mode, compilers named as setup-gcc-toolchain installs
+them), `bare-*` (build only), and `windows-msvc-wine` and `windows-mingw-wine` for Windows builds on Linux.
+Add `-DCMAKE_CXX_STANDARD=23` to the configure step to test another standard; the minimum is C++20.
+
+Fuzzing (Clang), the grown corpus first, the committed one second:
+
+```sh
+cmake --workflow --preset native-fuzz
+mkdir -p build/corpus
+build/native-fuzz/tests/fuzz/Debug/static_vector_fuzzer build/corpus tests/fuzz/corpus -max_len=256 -max_total_time=60
+```
+
+Store the input of a finding in `tests/fuzz/corpus/` and add a unit test that shows it.
+
+Mutation testing with [Mull](https://github.com/mull-project/mull) (`mull.yml`), whose LLVM version must match `clang++`:
+
+```sh
+export MULL_PLUGIN=/usr/lib/mull-ir-frontend-20
+cmake --preset native-mutation
+cmake --build --preset native-mutation-debug --target static_vector_ut
+GTEST_FAIL_FAST=1 mull-runner --reporters IDE --mutation-score-threshold 93 build/native-mutation/tests/unit_tests/Debug/static_vector_ut
+```
+
+These mutants survive, and no unit test can kill them:
+
+- Removed `prepare()`: it does something only during constant evaluation.
+- `<` turned into `<=` in both `resize` functions: with equal sizes both branches do nothing.
+- Removed `std::destroy`: Mull reports the instances for types whose leak only AddressSanitizer sees. The `tracked` type covers the
+  same lines.
+
+## Rules
+
+- A behavior of `std::vector` gets a test in `shared_tests`, so that the reference proves the expectation. If it fails for
+  `std::vector` with any standard library, the standard does not guarantee it: move it to `ut_static_capacity.cpp`.
+- The arguments of one call are evaluated in any order: do not modify and read a container in the same `EXPECT_EQ`.
+- Every member is `constexpr` and works without exceptions and RTTI.
+- Include guards, `snake_case`, template parameters in `CamelCase`, no `_` suffix on members. Every member is declared with a
+  Doxygen comment and defined at the end of the file. Comments are at most two short sentences.
+- Headers are added with `FILE_SET HEADERS`, not `target_include_directories`. Options are defined only in the top-level
+  `CMakeLists.txt`.
+
+## Before finishing
+
+- Run `clang-format -i` (21) on changed C++, `cmake-format -i` on changed CMake files and
+  `npx cspell lint --config .cspell.yml "**"`. New words go to `.cspell.yml`.
+- Add no clang-tidy findings (`.clang-tidy`, `tests/.clang-tidy`).
+- Keep the README true, mainly its table of differences.
+- Do not commit unless asked.
