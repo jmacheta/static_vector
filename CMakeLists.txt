@@ -1,24 +1,26 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.25)
 
-project(static_vector LANGUAGES CXX VERSION 1.0.0)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt" PROJECT_VERSION)
+project(static_vector VERSION ${PROJECT_VERSION} LANGUAGES CXX)
 
-option(STATIC_VECTOR_TESTS "Configure unit tests" OFF)
-option(STATIC_VECTOR_INSTALL "Configure install target" ON)
+option(STATIC_VECTOR_TESTS "Configure test cases" ${PROJECT_IS_TOP_LEVEL})
+option(STATIC_VECTOR_FUZZ "Build the libFuzzer executable (Clang only); on in the native-fuzz preset" OFF)
+option(STATIC_VECTOR_DOC "Configure the static_vector_doc target (needs Doxygen)" OFF)
+option(STATIC_VECTOR_INSTALL "Install the header and the CMake package (find_package(static_vector))" ON)
 
-add_library(static_vector INTERFACE)
-add_library(ecpp::static_vector ALIAS static_vector)
+include(cmake/requirements.cmake)
 
-target_include_directories(
-  static_vector INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-                          $<INSTALL_INTERFACE:include>
-)
-target_compile_features(static_vector INTERFACE cxx_std_20)
+add_subdirectory(src)
 
-if (PROJECT_IS_TOP_LEVEL OR STATIC_VECTOR_TESTS)
-  enable_testing()
-  add_subdirectory(tests EXCLUDE_FROM_ALL)
+if (STATIC_VECTOR_INSTALL)
+  include(cmake/install.cmake)
 endif ()
 
-if (PROJECT_IS_TOP_LEVEL OR STATIC_VECTOR_INSTALL)
-  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/install.cmake)
+if (STATIC_VECTOR_TESTS)
+  include(CTest)
+  add_subdirectory(tests)
+endif ()
+
+if (STATIC_VECTOR_DOC)
+  add_subdirectory(doc)
 endif ()

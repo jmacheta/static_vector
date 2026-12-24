@@ -1,0 +1,118 @@
+{
+    "version": 8,
+    "include": [
+        "common_presets.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "windows-msvc-wine",
+            "displayName": "Windows x64 (MSVC in Wine)",
+            "description": "Cross build with MSVC from msvc-wine in ~/.local/opt/msvc, tests in Wine; /Z7 to avoid mspdbsrv",
+            "inherits": "common",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_NAME": "Windows",
+                "CMAKE_SYSTEM_PROCESSOR": "AMD64",
+                "CMAKE_C_COMPILER": "$env{HOME}/.local/opt/msvc/bin/x64/cl",
+                "CMAKE_CXX_COMPILER": "$env{HOME}/.local/opt/msvc/bin/x64/cl",
+                "CMAKE_LINKER": "$env{HOME}/.local/opt/msvc/bin/x64/link",
+                "CMAKE_AR": "$env{HOME}/.local/opt/msvc/bin/x64/lib",
+                "CMAKE_RC_COMPILER": "$env{HOME}/.local/opt/msvc/bin/x64/rc",
+                "CMAKE_MT": "$env{HOME}/.local/opt/msvc/bin/x64/mt",
+                "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>",
+                "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "wine"
+            },
+            "environment": {
+                "CXXFLAGS": "/W4 /permissive- /Zc:__cplusplus /utf-8 /EHsc",
+                "WINEDEBUG": "-all"
+            }
+        },
+        {
+            "name": "windows-mingw-wine",
+            "displayName": "Windows x64 (MinGW-w64 in Wine)",
+            "description": "Cross build with x86_64-w64-mingw32-g++-posix, tests in Wine",
+            "inherits": "gcc",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_NAME": "Windows",
+                "CMAKE_SYSTEM_PROCESSOR": "AMD64",
+                "CMAKE_C_COMPILER": "x86_64-w64-mingw32-gcc-posix",
+                "CMAKE_CXX_COMPILER": "x86_64-w64-mingw32-g++-posix",
+                "CMAKE_EXE_LINKER_FLAGS": "-static",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "wine"
+            },
+            "environment": {
+                "WINEDEBUG": "-all"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "windows-msvc-wine-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "windows-msvc-wine",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-mingw-wine-debug",
+            "displayName": "all [Debug]",
+            "configurePreset": "windows-mingw-wine",
+            "configuration": "Debug"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "windows-msvc-wine-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "windows-msvc-wine",
+            "configuration": "Debug"
+        },
+        {
+            "name": "windows-mingw-wine-debug",
+            "inherits": "test-common",
+            "displayName": "Run Tests [Debug]",
+            "configurePreset": "windows-mingw-wine",
+            "configuration": "Debug"
+        }
+    ],
+    "workflowPresets": [
+        {
+            "name": "windows-msvc-wine",
+            "displayName": "Windows x64 (MSVC in Wine)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "windows-msvc-wine"
+                },
+                {
+                    "type": "build",
+                    "name": "windows-msvc-wine-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "windows-msvc-wine-debug"
+                }
+            ]
+        },
+        {
+            "name": "windows-mingw-wine",
+            "displayName": "Windows x64 (MinGW-w64 in Wine)",
+            "description": "Configure, build [Debug], test",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "windows-mingw-wine"
+                },
+                {
+                    "type": "build",
+                    "name": "windows-mingw-wine-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "windows-mingw-wine-debug"
+                }
+            ]
+        }
+    ]
+}
