@@ -165,7 +165,7 @@ jobs:
       - name: Configure and build
         run: |
           cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-          cmake --build --preset ${{ matrix.preset }}-debug
+          cmake --build --preset ${{ matrix.preset }}-debug -- -k 0
 
       - name: Test
         if: ${{ !matrix.compile_only }}
@@ -242,8 +242,8 @@ jobs:
 
       - name: Report
         run: |
-          gcovr --root . --object-directory build/native-coverage --filter src/include/ --merge-lines --markdown "$GITHUB_STEP_SUMMARY" \
-            --txt --fail-under-line 95
+          gcovr --root . --filter src/include/ --merge-lines --markdown "$GITHUB_STEP_SUMMARY" \
+            --txt --fail-under-line 95 build/native-coverage/tests
 
   fuzz:
     name: Fuzzing

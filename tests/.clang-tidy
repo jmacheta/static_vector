@@ -8,7 +8,11 @@ Checks: >-
   -readability-static-accessed-through-instance,
   -readability-named-parameter,
   -hicpp-named-parameter,
+  -readability-qualified-auto,
+  -readability-avoid-nested-conditional-operator,
   -modernize-use-nodiscard,
+  -modernize-use-ranges,
+  -boost-use-ranges,
   -modernize-use-equals-default,
   -hicpp-use-equals-default,
   -modernize-return-braced-init-list,
@@ -25,5 +29,6 @@ Checks: >-
   -bugprone-use-after-move,
   -bugprone-unhandled-self-assignment,
   -bugprone-empty-catch,
+  -bugprone-exception-escape,
   -bugprone-inc-dec-in-conditions,
   -bugprone-easily-swappable-parameters

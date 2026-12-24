@@ -61,7 +61,7 @@ TEST(ranges, from_range) {
   numbers const values(std::from_range, std::list<int>{1, 2});
   EXPECT_EQ(values, (numbers{1, 2}));
 #endif
-  EXPECT_EQ(std::views::iota(1, 4) | std::ranges::to<numbers>(), (numbers{1, 2, 3}));
+  EXPECT_EQ(std::ranges::to<numbers>(std::views::iota(1, 4)), (numbers{1, 2, 3}));
 }
 
 #endif

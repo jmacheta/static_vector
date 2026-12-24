@@ -10,4 +10,7 @@ set(DOXYGEN_ENABLE_PREPROCESSING YES)
 set(DOXYGEN_PREDEFINED __cpp_lib_containers_ranges)
 set(DOXYGEN_USE_MDFILE_AS_MAINPAGE ${PROJECT_SOURCE_DIR}/README.md)
 
-doxygen_add_docs(static_vector_doc ${PROJECT_SOURCE_DIR}/src/include ${PROJECT_SOURCE_DIR}/README.md COMMENT "Generating the API documentation")
+doxygen_add_docs(
+  static_vector_doc ${PROJECT_SOURCE_DIR}/src/include ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/AGENTS.md
+  COMMENT "Generating the API documentation"
+)
