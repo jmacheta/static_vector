@@ -1,5 +1,5 @@
 {
-    "version": 8,
+    "version": 6,
     "include": [
         "cmake/common_presets.json",
         "cmake/emulator_presets.json",

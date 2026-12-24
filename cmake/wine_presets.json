@@ -1,5 +1,5 @@
 {
-    "version": 8,
+    "version": 6,
     "include": [
         "common_presets.json"
     ],

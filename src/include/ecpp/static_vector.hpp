@@ -38,6 +38,10 @@ concept ordered = std::three_way_comparable<T> || requires(T const &value) {
   { value < value } -> std::convertible_to<bool>;
 };
 
+/// A type whose value-initialization is a constant expression.
+template <typename T>
+concept constexpr_default_constructible = requires { typename std::bool_constant<(static_cast<void>(T()), true)>; };
+
 [[noreturn]] inline void throw_length_error();
 [[noreturn]] inline void throw_out_of_range();
 
@@ -412,7 +416,7 @@ private:
   template <typename Range> constexpr void append_elements(Range &&range);
   template <typename It, typename Sentinel> constexpr void append_single_pass(It first, Sentinel last);
 
-  /// Appends count elements constructed from the same arguments: none or one value.
+  /// Appends elements constructed from the same arguments: none or one value. Has no effects if a constructor throws.
   template <typename... Args> constexpr void append_copies(size_type additional, Args const &...args);
 
   /// Moves the elements from the index first_new to the end in front of position.
@@ -508,7 +512,7 @@ public:
 /// Elements and their number, for types that need no destruction. Constant evaluation starts with value-initialized elements, so a constexpr variable
 /// can hold the container.
 template <typename T, std::size_t Capacity>
-  requires(Capacity != 0 && std::is_trivially_destructible_v<T> && std::is_default_constructible_v<T>)
+  requires(Capacity != 0 && std::is_trivially_destructible_v<T> && constexpr_default_constructible<T>)
 class storage<T, Capacity> {
   struct uninitialized {};
   struct initialized {};
@@ -645,9 +649,15 @@ template <typename T, std::size_t Capacity>
 template <typename... Args>
 constexpr void static_vector<T, Capacity>::append_copies(size_type additional, Args const &...args) {
   require_space(additional);
+  struct rollback {
+    static_vector *target;
+    size_type size;
+    constexpr ~rollback() { target->truncate(size); }
+  } guard{this, elements.count};
   for(; additional != 0; --additional) {
     unchecked_emplace_back(args...);
   }
+  guard.size = elements.count;
 }
 
 // ponytail: about three moves per shifted element; shift with move_backward if insertion in the middle ever shows up in a profile

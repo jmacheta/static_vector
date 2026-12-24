@@ -35,6 +35,15 @@ struct move_only {
   constexpr ~move_only() {}
 };
 
+// Trivially destructible, but only one of its constructors works in constant expressions.
+struct run_time_default {
+  int value;
+  run_time_default() : value(global_default) {}
+  constexpr explicit run_time_default(int initial) : value(initial) {}
+  static int global_default;
+};
+int run_time_default::global_default = 0;
+
 struct throwing_move {
   throwing_move() = default;
   throwing_move(throwing_move &&) noexcept(false) {}
@@ -102,6 +111,13 @@ constexpr bool move_only_elements() {
   return full && target.size() == 3 && target[1].value == 2;
 }
 static_assert(move_only_elements());
+
+constexpr bool run_time_default_constructor() {
+  static_vector<run_time_default, 4> values;
+  values.emplace_back(42);
+  return values.size() == 1 && values[0].value == 42;
+}
+static_assert(run_time_default_constructor());
 
 constexpr bool ranges() {
   static_vector<int, 8> values;

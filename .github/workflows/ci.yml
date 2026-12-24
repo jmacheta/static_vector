@@ -106,7 +106,7 @@ jobs:
         include:
           # GCC and the cross compilers come from setup-gcc-toolchain; the oldest supported versions are pinned, "latest" shows
           # a new release that breaks the build.
-          - { name: GCC 12, preset: native-gcc, standard: 20, toolchain: x86_64-gcc, version: 12.5.0-1 }
+          - { name: GCC 12, preset: native-gcc, standard: 20, toolchain: x86_64-gcc, version: 12.5.0-1, cmake: 3.25.2 }
           - { name: GCC 13, preset: native-gcc, standard: 23, toolchain: x86_64-gcc, version: 13.4.0-1 }
           - { name: GCC 14, preset: native-gcc, standard: 23, toolchain: x86_64-gcc, version: 14.3.0-1 }
           - { name: GCC latest, preset: native-gcc, standard: 20, toolchain: x86_64-gcc }
@@ -133,6 +133,11 @@ jobs:
       - name: Install packages
         timeout-minutes: 10
         run: $APT update && $APT install -y ninja-build ${{ matrix.packages }} ${{ matrix.clang && matrix.clang != 'latest' && format('clang-{0}', matrix.clang) || '' }}
+
+      # The oldest supported version; the other jobs use the one of the runner.
+      - name: Install CMake
+        if: matrix.cmake
+        run: pipx install --force cmake==${{ matrix.cmake }} && echo "$(pipx environment --value PIPX_BIN_DIR)" >> "$GITHUB_PATH"
 
       - name: Install the GCC toolchain
         if: matrix.toolchain

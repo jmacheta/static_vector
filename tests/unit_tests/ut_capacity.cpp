@@ -13,6 +13,28 @@ namespace {
 struct not_assignable {
   int const value = 3;
 };
+
+#ifdef __cpp_exceptions
+// Throws on the construction that brings the countdown to zero.
+struct fragile {
+  struct failure {};
+  static inline int alive = 0;
+  static inline int countdown = 0;
+
+  fragile() { construct(); }
+  fragile(fragile const & /*other*/) { construct(); }
+  fragile &operator=(fragile const &) = default;
+  ~fragile() { --alive; }
+
+private:
+  static void construct() {
+    if(--countdown == 0) {
+      throw failure{};
+    }
+    ++alive;
+  }
+};
+#endif
 } // namespace
 
 TEST(capacity, size_and_empty) {
@@ -57,6 +79,25 @@ TEST(capacity, resize_needs_no_assignment) {
   values.resize(2);
   EXPECT_EQ(values.back().value, 3);
 }
+
+#ifdef __cpp_exceptions
+TEST(capacity, resize_that_throws_has_no_effects) {
+  {
+    fragile const value;
+    vector_under_test<fragile, 8> values;
+    values.reserve(8);
+    values.resize(2);
+    fragile::countdown = 3;
+    EXPECT_THROW(values.resize(6), fragile::failure);
+    EXPECT_EQ(values.size(), 2U);
+    fragile::countdown = 3;
+    EXPECT_THROW(values.resize(6, value), fragile::failure);
+    EXPECT_EQ(values.size(), 2U);
+    EXPECT_EQ(fragile::alive, 3);
+  }
+  EXPECT_EQ(fragile::alive, 0);
+}
+#endif
 
 TEST(capacity, resize_and_clear_destroy_the_elements) {
   tracked::reset();
