@@ -1,50 +1,107 @@
 # static_vector
 
-[![CI](https://github.com/jmacheta/static_vector/actions/workflows/ci.yml/badge.svg)](https://github.com/jmacheta/static_vector/actions/workflows/ci.yml)
+**The `std::vector` you know, without the heap.**
 
-A single-header C++20 container with the interface of `std::vector` that keeps its elements inside the object. It never
-allocates memory at run time, so it suits microcontrollers as well as servers.
+[![CI](https://github.com/jmacheta/static_vector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jmacheta/static_vector/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/jmacheta/static_vector/badges/coverage.json)](https://github.com/jmacheta/static_vector/actions/workflows/coverage_badge.yml)
+[![Release](https://img.shields.io/github/v/release/jmacheta/static_vector)](https://github.com/jmacheta/static_vector/releases/latest)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20%20%7C%2023%20%7C%2026-blue?logo=cplusplus)](https://en.cppreference.com/w/cpp/20)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20bare%20metal-lightgrey)](https://github.com/jmacheta/static_vector#tested-everywhere)
+[![License: MIT](https://img.shields.io/github/license/jmacheta/static_vector)](LICENSE.txt)
+
+`ecpp::static_vector<T, N>` stores up to `N` elements right inside the object. Same members, same iterators, same results as
+`std::vector`, but no allocation, ever. One header, no dependencies, at home on a Cortex-M0 and on a server.
 
 ```cpp
 #include <ecpp/static_vector.hpp>
 
-ecpp::static_vector<int, 20> values{1, 2, 3}; // space for 20 elements, 3 in use
+ecpp::static_vector<int, 8> values{1, 2, 3}; // space for 8 elements, 3 in use
+
+values.push_back(4);
 values.insert(values.begin(), 0);
-values.append_range(std::views::iota(4, 7));
+values.append_range(std::array{5, 6});
+erase_if(values, [](int value) { return value % 2 != 0; }); // 0 2 4 6
 ```
 
-## Features
+## Why static_vector?
 
-- **The interface of `std::vector`:** every member of C++23 except the allocator, with the same results. CI runs one set of
-  tests on both containers, and a fuzzer compares them operation by operation.
-- **`constexpr`:** every operation works in constant expressions, with any element type. Containers of trivially
-  destructible elements can be `constexpr` variables, and empty static containers need no run-time initialization.
-- **No surprises when full:** `push_back` and friends throw `std::length_error` and leave the elements unchanged.
-  `try_push_back` returns a null pointer instead.
-- **Embedded-friendly:** no heap, and no exceptions or RTTI needed. The size overhead is one `std::size_t`.
-- **Portable:** GCC 12+, Clang 16+, Apple Clang, MSVC, clang-cl and MinGW-w64, tested in CI on Linux, Windows and macOS,
-  weekly on FreeBSD, and in QEMU on 32-bit and 64-bit Arm (big-endian too) and RISC-V.
+- **Nothing new to learn.** Every member of the C++23 `std::vector` except the allocator. Swap the type, keep the code.
+- **No heap.** Memory use is known at compile time, and the only overhead is one `std::size_t`.
+- **Full is not fatal.** `push_back` throws and leaves the elements unchanged; `try_push_back` just returns a null pointer.
+- **`constexpr` all the way.** Every operation works in constant expressions, with any element type. Lookup tables of trivially
+  destructible elements can be `constexpr` variables.
+- **Ready for embedded.** No exceptions or RTTI needed, and empty static containers need no run-time initialization.
+- **Tested against the real thing.** One test suite runs on both containers, and a fuzzer compares them operation by operation.
+
+| | `std::array` | `std::vector` | `std::inplace_vector` | `ecpp::static_vector` |
+| --- | :---: | :---: | :---: | :---: |
+| No heap | ✅ | ❌ | ✅ | ✅ |
+| Variable size | ❌ | ✅ | ✅ | ✅ |
+| Works in C++20 | ✅ | ✅ | ❌ (C++26) | ✅ |
+| Grows beyond a fixed capacity | ❌ | ✅ | ❌ | ❌ |
 
 ## Installation
 
-With [CPM](https://github.com/cpm-cmake/CPM.cmake):
+CMake 3.25 or newer is required. Pick your way:
+
+<details open>
+<summary><b>CPM.cmake</b></summary>
+
+With [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) included in your project:
 
 ```cmake
 CPMAddPackage("gh:jmacheta/static_vector@2.0.0")
+
 target_link_libraries(my_target PRIVATE ecpp::static_vector)
 ```
 
-With FetchContent:
+</details>
+
+<details>
+<summary><b>FetchContent</b></summary>
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(static_vector GIT_REPOSITORY https://github.com/jmacheta/static_vector.git GIT_TAG v2.0.0)
+FetchContent_Declare(
+  static_vector
+  GIT_REPOSITORY https://github.com/jmacheta/static_vector.git
+  GIT_TAG v2.0.0
+)
 FetchContent_MakeAvailable(static_vector)
+
 target_link_libraries(my_target PRIVATE ecpp::static_vector)
 ```
 
-After `cmake --install`, `find_package(static_vector 2.0 REQUIRED)` provides the same target. CMake 3.25 or newer is required.
-Without CMake, copy [static_vector.hpp](src/include/ecpp/static_vector.hpp).
+</details>
+
+<details>
+<summary><b>find_package</b></summary>
+
+Install the library once:
+
+```sh
+git clone --branch v2.0.0 https://github.com/jmacheta/static_vector.git
+cmake -S static_vector -B static_vector/build -DSTATIC_VECTOR_TESTS=OFF
+cmake --install static_vector/build --prefix /your/prefix
+```
+
+Then, with `/your/prefix` in `CMAKE_PREFIX_PATH`:
+
+```cmake
+find_package(static_vector 2.0 REQUIRED)
+
+target_link_libraries(my_target PRIVATE ecpp::static_vector)
+```
+
+</details>
+
+<details>
+<summary><b>Just the header</b></summary>
+
+Copy [static_vector.hpp](src/include/ecpp/static_vector.hpp) to a directory `ecpp/` on your include path. It needs only the
+standard library.
+
+</details>
 
 ## When the container is full
 
@@ -87,6 +144,19 @@ using maybe_static_vector = std::conditional_t<Capacity == use_dynamic_storage, 
                                                ecpp::static_vector<T, Capacity == use_dynamic_storage ? 0 : Capacity>>;
 ```
 
+## Tested everywhere
+
+| Target | Compilers |
+| --- | --- |
+| Linux x86-64 | GCC 12 and newer, Clang 16 and newer, with libstdc++ and libc++ |
+| Windows x64, ARM64 | MSVC; on x64 also clang-cl and MinGW-w64 |
+| macOS (Apple silicon) | Apple Clang |
+| FreeBSD | Clang, in the weekly run |
+| AArch64 (also big-endian), 32-bit Arm, RISC-V 32 and 64 | GCC, tests run in QEMU |
+| Bare metal: Cortex-M0, RV32IMC | GCC, compile-time tests |
+
+Every pull request also passes AddressSanitizer and UndefinedBehaviorSanitizer, fuzzing, mutation testing and clang-tidy.
+
 ## Migrating from 1.0
 
 The header and the target keep their names. What may need attention:
@@ -98,10 +168,16 @@ The header and the target keep their names. What may need attention:
   of `erase(values, x)` were wrong in 1.0 and are fixed.
 - CMake 3.25 is required, and the installed package moved to `lib/cmake/static_vector`.
 
-## Documentation and development
+## Documentation and contributing
 
-`cmake --preset native-gcc -DSTATIC_VECTOR_DOC=ON` adds the target `static_vector_doc`, which generates the API reference with
-Doxygen. [AGENTS.md](AGENTS.md) describes how to build, test and change the library.
+Bug reports and pull requests are welcome. [AGENTS.md](AGENTS.md) describes how to build, test and change the library.
+
+To generate the API reference with Doxygen:
+
+```sh
+cmake --preset native-gcc -DSTATIC_VECTOR_DOC=ON
+cmake --build --preset native-gcc-debug --target static_vector_doc
+```
 
 ## License
 

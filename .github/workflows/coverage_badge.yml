@@ -1,0 +1,51 @@
+name: Coverage badge
+
+# Writes the line coverage of main to coverage.json on the branch "badges", where the README's badge reads it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: coverage-badge
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  coverage_badge:
+    name: Coverage badge
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build && pipx install gcovr==8.6
+
+      - name: Measure
+        run: |
+          cmake --workflow --preset native-coverage
+          mkdir badge
+          gcovr --root . --filter src/include/ --merge-lines --json-summary summary.json build/native-coverage/tests
+          jq '{schemaVersion: 1, label: "coverage", message: "\(.line_percent | floor)%",
+               color: (if .line_percent >= 95 then "brightgreen" elif .line_percent >= 80 then "yellow" else "red" end)}' \
+            summary.json | tee badge/coverage.json
+
+      # The branch holds this one generated file and no history.
+      - name: Publish
+        working-directory: badge
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --initial-branch badges
+          git add coverage.json
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit --quiet -m "Update the coverage badge"
+          git push --quiet --force "https://x-access-token:$TOKEN@github.com/${{ github.repository }}.git" badges

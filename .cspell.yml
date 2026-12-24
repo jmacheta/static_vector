@@ -57,6 +57,7 @@ words:
  - jmacheta
  - libc
  - libcxx
+ - libstdc
  - mabi
  - macheta
  - mainpage
