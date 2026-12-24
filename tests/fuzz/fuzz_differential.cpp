@@ -53,7 +53,7 @@ public:
 #endif
 
   element() : content(std::make_unique<int>(0)) {}
-  element(int value) : content(std::make_unique<int>(value)) {}
+  explicit element(int value) : content(std::make_unique<int>(value)) {}
   element(element const &other) : content(copy(other)) {}
   element(element &&other) noexcept = default;
   element &operator=(element const &other) {

@@ -1,0 +1,9 @@
+---
+# clang-tidy checks the tests in CI. The README uses HTML for its collapsible sections.
+engines:
+  markdownlint:
+    exclude_paths:
+      - "README.md"
+exclude_paths:
+  - "tests/**"
+  - "AGENTS.md"
