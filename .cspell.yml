@@ -24,7 +24,6 @@ ignorePaths:
  - install/**
  - .cpm-cache/**
  - cmake/CPM.cmake # vendored third-party file, not ours to spell-check
- - tests/fuzz/corpus/** # inputs the fuzzer made
 
 ignoreRegExpList:
  - /-W(no)*[a-z]+/g # ignore compiler warning flags

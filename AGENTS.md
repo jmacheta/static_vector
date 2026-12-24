@@ -9,7 +9,7 @@ How to work on this repository. [README.md](README.md) describes the library its
 | `src/include/ecpp/static_vector.hpp` | The library: documented declarations first, details and definitions after them |
 | `tests/unit_tests/` | Google Test. The files in `shared_tests` run on `static_vector` and, as `std_vector_ut`, on `std::vector` |
 | `tests/compile_time_tests.cpp` | Tests by `static_assert`, the only ones that bare-metal builds have |
-| `tests/fuzz/` | Differential fuzz target (`static_vector` against `std::vector`), its corpus, and a replay for `ctest` |
+| `tests/fuzz/` | Differential fuzz target (`static_vector` against `std::vector`), and a driver that runs it in `ctest` and prints findings |
 | `tests/install/` | Installs the package and builds a consumer with `find_package` |
 | `cmake/*_presets.json` | Shared presets, and those for QEMU, bare metal and Wine |
 
@@ -25,15 +25,21 @@ Other presets: `native-clang`, `native-clang-libcxx`, `native-asan`, `native-gcc
 them), `bare-*` (build only), and `windows-msvc-wine` and `windows-mingw-wine` for Windows builds on Linux.
 Add `-DCMAKE_CXX_STANDARD=23` to the configure step to test another standard; the minimum is C++20.
 
-Fuzzing (Clang), the grown corpus first, the committed one second:
+Fuzzing (Clang):
 
 ```sh
 cmake --workflow --preset native-fuzz
 mkdir -p build/corpus
-build/native-fuzz/tests/fuzz/Debug/static_vector_fuzzer build/corpus tests/fuzz/corpus -max_len=256 -max_total_time=60
+build/native-fuzz/tests/fuzz/Debug/static_vector_fuzzer build/corpus -max_len=256 -max_total_time=60
 ```
 
-Store the input of a finding in `tests/fuzz/corpus/` and add a unit test that shows it.
+No fuzzer input goes into the repository: the corpus stays in `build/`, and in CI in the Actions cache. For a finding, print its
+operations, write them as a unit test that fails, then fix the bug:
+
+```sh
+build/native-fuzz/tests/fuzz/Debug/static_vector_fuzzer -minimize_crash=1 -max_total_time=30 -exact_artifact_path=build/minimized crash-1234
+build/native-fuzz/tests/fuzz/Debug/static_vector_fuzz_driver build/minimized
+```
 
 Mutation testing with [Mull](https://github.com/mull-project/mull) (`mull.yml`), whose LLVM version must match `clang++`:
 

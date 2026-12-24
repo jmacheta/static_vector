@@ -264,14 +264,14 @@ jobs:
       - name: Build
         run: |
           cmake --preset native-fuzz
-          cmake --build --preset native-fuzz-debug --target static_vector_fuzzer
+          cmake --build --preset native-fuzz-debug --target static_vector_fuzzer static_vector_fuzz_driver
 
       - name: Fuzz
         run: |
           mkdir -p build/corpus build/findings
           pids=()
           for process in $(seq "$(nproc)"); do
-            build/native-fuzz/tests/fuzz/Debug/static_vector_fuzzer build/corpus tests/fuzz/corpus -max_len=256 -reload=10 \
+            build/native-fuzz/tests/fuzz/Debug/static_vector_fuzzer build/corpus -max_len=256 -reload=10 \
               -max_total_time=${{ inputs.fuzz_seconds || 120 }} -artifact_prefix=build/findings/ > "build/fuzz-$process.log" 2>&1 &
             pids+=($!)
           done
@@ -279,6 +279,16 @@ jobs:
           for pid in "${pids[@]}"; do wait "$pid" || status=1; done
           tail -n 25 build/fuzz-*.log
           exit $status
+
+      # The operations to copy into a unit test.
+      - name: Print the findings
+        if: failure()
+        run: |
+          for finding in build/findings/*; do
+            echo "::group::$finding"
+            build/native-fuzz/tests/fuzz/Debug/static_vector_fuzz_driver "$finding" 2>&1 || true
+            echo "::endgroup::"
+          done
 
       - name: Upload findings
         if: failure()

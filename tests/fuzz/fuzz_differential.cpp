@@ -16,6 +16,10 @@
 #include <utility>
 #include <vector>
 
+// Set by fuzz_driver.cpp when it runs a stored finding.
+extern bool print_operations;
+bool print_operations = false;
+
 namespace {
 
 constexpr std::size_t capacity = 12;
@@ -74,6 +78,37 @@ private:
   }
 };
 
+// What step() does, by operation number. "source" holds 0, 1, ..., amount - 1.
+constexpr std::array<char const *, 24> operation_names{
+    "insert(begin() + index, value)",
+    "insert(begin() + index, T(value))",
+    "insert(begin() + index, amount, value)",
+    "insert(begin() + index, source.begin(), source.end())",
+    "insert(begin() + index, self[amount % size()]), nothing if empty",
+    "insert(begin() + index, amount, self.back()), nothing if empty",
+    "emplace(begin() + index, 5)",
+    "emplace_back(value)",
+    "erase(begin() + index % size()), nothing if empty",
+    "erase(begin() + index, begin() + index + amount % (size() - index + 1))",
+    "erase(self, value)",
+    "erase_if(self, less than value)",
+    "resize(amount)",
+    "resize(amount, value)",
+    "assign(amount, value)",
+    "assign(source.begin(), source.end())",
+    "pop_back(), nothing if empty",
+    "swap with a container of source, then move back if amount is even",
+    "copy, compare, move-assign the copy",
+    "clear()",
+    "try_push_back(value)",
+    "insert(begin(), source.begin(), source.end()), copy number index + 1 throws",
+    "insert(begin(), amount, value), copy number index + 1 throws",
+    "copy-assign a container of one value, copy number index + 1 throws",
+};
+
+int number(int value) { return value; }
+int number(element const &value) { return value.value(); }
+
 // A function, so that the operation comes before begin(), which std::vector may change.
 template <typename Container> std::ptrdiff_t index_in(Container &container, typename Container::iterator position) {
   return position - container.begin();
@@ -131,11 +166,19 @@ template <typename T> class differential {
 
 public:
   void step(input &bytes) {
-    auto const operation = bytes.up_to(23);
+    auto const operation = bytes.up_to(operation_names.size() - 1);
     auto const size = reference.size();
     auto const index = static_cast<std::ptrdiff_t>(bytes.up_to(size));
     auto const amount = bytes.up_to(capacity + 2);
     T const value(static_cast<int>(bytes.byte()));
+    if(print_operations) {
+      std::fputs("{", stderr);
+      for(T const &present : reference) {
+        std::fprintf(stderr, " %d", number(present));
+      }
+      std::fprintf(stderr, " } index=%d amount=%d value=%d: %s\n", static_cast<int>(index), static_cast<int>(amount), number(value),
+                   operation_names[operation]);
+    }
     std::list<T> source;
     for(std::size_t i = 0; i != amount; ++i) {
       source.emplace_back(static_cast<int>(i));
@@ -286,7 +329,11 @@ extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size
 
 extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) {
   input bytes(data, size);
-  if(bytes.up_to(1) == 0) {
+  bool const use_int = bytes.up_to(1) == 0;
+  if(print_operations) {
+    std::fprintf(stderr, "T = %s, capacity %d\n", use_int ? "int" : "element (owns memory, copies can throw)", static_cast<int>(capacity));
+  }
+  if(use_int) {
     run<int>(bytes);
   } else {
     run<element>(bytes);
