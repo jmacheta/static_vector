@@ -1,6 +1,6 @@
 .vscode
 .cache
-.cpm-cache
-build
-install
+/.cpm-cache
+/build
+/install
 CMakeUserPresets.json
