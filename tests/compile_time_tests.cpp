@@ -268,6 +268,9 @@ static_assert(!constant<[] { static_vector<resource, 2>{1, 2}.push_back(3); }>);
 static_assert(!constant<[] { static_vector<int, 2>{1, 2}.resize(3); }>);
 static_assert(!constant<[] { static_vector<int, 2>{1, 2, 3}.clear(); }>);
 static_assert(!constant<[] { static_cast<void>(static_vector<int, 2>{1}.at(1)); }>);
+static_assert(!constant<[] { static_cast<void>(static_vector<int, 2>{1}[1]); }>);
+static_assert(!constant<[] { static_cast<void>(static_vector<int, 2>{}.back()); }>);
+static_assert(!constant<[] { static_vector<int, 2>{}.pop_back(); }>);
 
 static_assert(!std::is_convertible_v<std::size_t, static_vector<int, 3>>, "the size constructor is explicit");
 static_assert(!std::is_constructible_v<static_vector<int, 3>, void *, void *>, "only iterators form a range");

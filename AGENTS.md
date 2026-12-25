@@ -58,6 +58,7 @@ These mutants survive, and no unit test can kill them:
 - `<` turned into `<=` in both `resize` functions: with equal sizes both branches do nothing.
 - Removed `std::destroy`: Mull reports the instances for types whose leak only AddressSanitizer sees. The `tracked` type covers the
   same lines.
+- Removed `require` of a size that fits, in `erase` and `swap`: always true, it only silences GCC warnings.
 - Removed `append_counted` in `swap`: Mull reports the instance for capacity 0, which has nothing to append.
 
 ## Rules
@@ -66,6 +67,9 @@ These mutants survive, and no unit test can kill them:
   `std::vector` with any standard library, the standard does not guarantee it: move it to `ut_static_capacity.cpp`.
 - The arguments of one call are evaluated in any order: do not modify and read a container in the same `EXPECT_EQ`.
 - Every member is `constexpr` and works without exceptions and RTTI.
+- The code does the same with every compiler and build type: no builtins, no `#if` on the compiler.
+- Errors have two functions. `fail` throws what `std::vector` throws, `require` checks a precondition and aborts. Only the
+  `unchecked_` members use `assert`.
 - Include guards, `snake_case`, template parameters in `CamelCase`, no `_` suffix on members. Every member of `static_vector` is declared with a
   Doxygen comment and defined at the end of the file. Comments are at most two short sentences.
 - Doxygen comments of functions, classes, concepts and namespaces are `/** */` blocks, with an empty line before `@param`, `@return` and

@@ -126,7 +126,7 @@ if(!values.try_push_back(42)) {
   // full, nothing was added
 }
 
-values.unchecked_push_back(42); // the caller guarantees the space; checked by assert only
+values.unchecked_push_back(42); // the caller guarantees the space
 ```
 
 The `try_` and `unchecked_` functions are those of `std::inplace_vector` of C++26, and code that uses them does not compile with
@@ -140,6 +140,21 @@ option `STATIC_VECTOR_NO_THROWING_MEMBERS`. It removes `push_back`, `emplace_bac
 
 Compile all files of a program either with exceptions or without them. The linker keeps one copy of each function, so in a mixed
 program an error may call `std::abort()` even in a file that expects an exception.
+
+## Errors
+
+There are no modes to choose: every compiler and every build type checks the same.
+
+| Error | Result |
+| --- | --- |
+| More elements than the capacity | `std::length_error` |
+| `at` with a bad index | `std::out_of_range` |
+| Bad index or position, `front`, `back` or `pop_back` of an empty container | `std::abort()` |
+| Any of these in a constant expression | The code does not compile |
+| `unchecked_push_back`, `unchecked_emplace_back` of a full container | Undefined behavior, caught by `assert` |
+
+Builds without exceptions call `std::abort()` in the first two cases too. On bare metal, define your own `abort()` to decide what
+happens then. Where the check of `values[i]` costs too much, iterate or use `values.data()`.
 
 ## Differences from std::vector
 
@@ -155,7 +170,7 @@ program an error may call `std::abort()` even in a file that expects an exceptio
 | Global containers | Take their full size: `constexpr` ones in flash, others in RAM, and in flash too if they start with elements known at compile time |
 | Class template argument deduction | Not available, the capacity cannot be deduced |
 | `static_vector<bool, N>` | An ordinary container of `bool`, not a bit set |
-| Violated preconditions | Bad indices and positions are caught by `assert`, for example `values[values.size()]` or `values.erase(values.end())` |
+| Violated preconditions | Checked in every build, for example `values[values.size()]` or `values.erase(values.end())`, as the section above says |
 
 The range members (`append_range`, `insert_range`, `assign_range`) work in C++20 too. The `std::from_range` constructor needs a
 standard library that has the tag.
@@ -189,6 +204,7 @@ The header and the target keep their names. What may need attention:
 
 - `static_vector<int, N>(n)` now sets the elements to zero, as `std::vector` does.
 - A container that was moved from is empty.
+- `values[i]` with a bad index calls `std::abort()` in release builds too.
 - `storage_container_type` and the macro `ECPP_STATIC_VECTOR_THROW` are gone.
 - `emplace` in the middle, `insert` of an element of the same container, `swap` of types such as `std::string`, and the result
   of `erase(values, x)` were wrong in 1.0 and are fixed.

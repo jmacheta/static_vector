@@ -48,6 +48,31 @@ template <typename T>
 concept throwing_members_enabled = throwing_members<T>;
 
 /**
+ * Reports an error that std::vector reports with an exception. Builds without exceptions call std::abort().
+ *
+ * @tparam Exception type of the exception
+ * @param args its constructor arguments
+ */
+template <typename Exception, typename... Args> [[noreturn]] constexpr void fail([[maybe_unused]] Args... args) {
+#ifdef __cpp_exceptions
+  throw Exception(args...);
+#else
+  std::abort();
+#endif
+}
+
+/**
+ * Checks a precondition in every build. A violation is an error in the program, so it calls std::abort().
+ *
+ * @param condition the precondition
+ */
+constexpr void require(bool condition) noexcept {
+  if(!condition) {
+    std::abort();
+  }
+}
+
+/**
  * An iterator that std::vector takes in its iterator-pair functions.
  */
 template <typename It>
@@ -98,15 +123,6 @@ concept constexpr_default_constructible =
  */
 template <typename T>
 concept constexpr_explicitly_default_constructible = requires { typename std::bool_constant<(static_cast<void>(T()), true)>; };
-
-// Since C++26 constant expressions can throw and catch.
-#if defined(__cpp_constexpr_exceptions) && defined(__cpp_lib_constexpr_exceptions)
-#define ECPP_STATIC_VECTOR_THROWING constexpr
-#else
-#define ECPP_STATIC_VECTOR_THROWING inline
-#endif
-[[noreturn]] ECPP_STATIC_VECTOR_THROWING void throw_length_error();
-[[noreturn]] ECPP_STATIC_VECTOR_THROWING void throw_out_of_range();
 
 } // namespace static_vector_detail
 
@@ -170,7 +186,7 @@ public:
    * @return Reference to the object
    */
   [[nodiscard]] constexpr T &operator*() const noexcept {
-    assert(object != nullptr);
+    static_vector_detail::require(object != nullptr);
     return *object;
   }
 
@@ -180,7 +196,7 @@ public:
    * @return Pointer to the object
    */
   [[nodiscard]] constexpr T *operator->() const noexcept {
-    assert(object != nullptr);
+    static_vector_detail::require(object != nullptr);
     return object;
   }
 
@@ -193,11 +209,7 @@ public:
    */
   [[nodiscard]] constexpr T &value() const {
     if(object == nullptr) {
-#ifdef __cpp_exceptions
-      throw std::bad_optional_access();
-#else
-      std::abort();
-#endif
+      static_vector_detail::fail<std::bad_optional_access>();
     }
     return *object;
   }
@@ -229,7 +241,8 @@ public:
  *   resize, and all that assign, insert or append, except for the try_ and unchecked_ ones. Constructors and operator= remain.
  *
  * The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26).
- * Bad indices and positions are caught by assert, so only in builds without NDEBUG.
+ * Bad indices and positions, and access to an empty container, call std::abort() in every build. Only the unchecked_ members rely on
+ * the caller, and check with assert.
  *
  * @tparam T type of the elements
  * @tparam Capacity largest number of elements, may be 0
@@ -1064,23 +1077,6 @@ public:
   [[nodiscard]] constexpr T const *data() const noexcept { return nullptr; }
 };
 
-ECPP_STATIC_VECTOR_THROWING void throw_length_error() {
-#ifdef __cpp_exceptions
-  throw std::length_error("static_vector capacity exceeded");
-#else
-  std::abort();
-#endif
-}
-
-ECPP_STATIC_VECTOR_THROWING void throw_out_of_range() {
-#ifdef __cpp_exceptions
-  throw std::out_of_range("static_vector index out of range");
-#else
-  std::abort();
-#endif
-}
-#undef ECPP_STATIC_VECTOR_THROWING
-
 struct synth_three_way {
   template <typename T> constexpr auto operator()(T const &lhs, T const &rhs) const {
     if constexpr(std::three_way_comparable<T>) {
@@ -1098,7 +1094,7 @@ struct synth_three_way {
 
 template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::require_space(size_type additional) const {
   if(additional > Capacity - elements.count) {
-    static_vector_detail::throw_length_error();
+    static_vector_detail::fail<std::length_error>("static_vector capacity exceeded");
   }
 }
 
@@ -1107,14 +1103,14 @@ template <typename Length>
 constexpr auto static_vector<T, Capacity>::checked_length(Length length) -> size_type {
   auto const converted = static_cast<size_type>(length);
   if(converted > Capacity || static_cast<Length>(converted) != length) {
-    static_vector_detail::throw_length_error();
+    static_vector_detail::fail<std::length_error>("static_vector capacity exceeded");
   }
   return converted;
 }
 
 template <typename T, std::size_t Capacity>
 constexpr auto static_vector<T, Capacity>::index_of(const_iterator position) const noexcept -> difference_type {
-  assert(cbegin() <= position && position <= cend());
+  static_vector_detail::require(cbegin() <= position && position <= cend());
   return position - cbegin();
 }
 
@@ -1162,7 +1158,7 @@ constexpr void static_vector<T, Capacity>::append_single_pass(It first, Sentinel
   for(; first != last; ++first) {
     if(elements.count == Capacity) {
       truncate(old_size);
-      static_vector_detail::throw_length_error();
+      static_vector_detail::fail<std::length_error>("static_vector capacity exceeded");
     }
     unchecked_emplace_back(*first);
   }
@@ -1325,7 +1321,7 @@ constexpr auto static_vector<T, Capacity>::at(size_type index) -> reference
   requires static_vector_detail::throwing_members_enabled<T>
 {
   if(index >= elements.count) {
-    static_vector_detail::throw_out_of_range();
+    static_vector_detail::fail<std::out_of_range>("static_vector index out of range");
   }
   return data()[index];
 }
@@ -1335,18 +1331,18 @@ constexpr auto static_vector<T, Capacity>::at(size_type index) const -> const_re
   requires static_vector_detail::throwing_members_enabled<T>
 {
   if(index >= elements.count) {
-    static_vector_detail::throw_out_of_range();
+    static_vector_detail::fail<std::out_of_range>("static_vector index out of range");
   }
   return data()[index];
 }
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::operator[](size_type index) noexcept -> reference {
-  assert(index < elements.count);
+  static_vector_detail::require(index < elements.count);
   return data()[index];
 }
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::operator[](size_type index) const noexcept -> const_reference {
-  assert(index < elements.count);
+  static_vector_detail::require(index < elements.count);
   return data()[index];
 }
 
@@ -1423,7 +1419,7 @@ constexpr void static_vector<T, Capacity>::reserve(size_type new_capacity)
   requires static_vector_detail::throwing_members_enabled<T>
 {
   if(new_capacity > Capacity) {
-    static_vector_detail::throw_length_error();
+    static_vector_detail::fail<std::length_error>("static_vector capacity exceeded");
   }
 }
 
@@ -1504,20 +1500,16 @@ constexpr auto static_vector<T, Capacity>::emplace(const_iterator position, Args
 }
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::erase(const_iterator position) -> iterator {
-  assert(position != cend());
+  static_vector_detail::require(position != cend());
   return erase(position, position + 1);
 }
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::erase(const_iterator first, const_iterator last) -> iterator {
-  assert(first <= last);
+  static_vector_detail::require(first <= last);
   auto *const target = begin() + index_of(first);
   if constexpr(Capacity != 0) {
-    // The type of the counter allows more than the capacity, and GCC would warn about such sizes.
-#if defined(__GNUC__) && !defined(__clang__)
-    if(elements.count > Capacity) {
-      __builtin_unreachable();
-    }
-#endif
+    // Always true, but GCC would warn about sizes that the counter could hold.
+    static_vector_detail::require(size() <= Capacity);
     if(first != last) {
       auto *const new_end = std::move(begin() + index_of(last), end(), target);
       truncate(static_cast<size_type>(new_end - begin()));
@@ -1585,7 +1577,7 @@ template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capa
 }
 
 template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::pop_back() noexcept {
-  assert(elements.count != 0);
+  static_vector_detail::require(elements.count != 0);
   truncate(elements.count - 1);
 }
 
@@ -1624,11 +1616,7 @@ constexpr void static_vector<T, Capacity>::swap(static_vector &other) noexcept(C
   }
   size_type const common = elements.count;
   size_type const total = other.elements.count;
-#if defined(__GNUC__) && !defined(__clang__)
-  if(total > Capacity) {
-    __builtin_unreachable();
-  }
-#endif
+  static_vector_detail::require(total <= Capacity); // as in erase
   std::swap_ranges(begin(), begin() + common, other.begin());
   append_counted(std::make_move_iterator(other.begin() + common), total - common);
   other.truncate(common);

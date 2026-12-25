@@ -148,6 +148,12 @@ TEST(static_capacity, zero) {
   EXPECT_EQ(values, nothing{});
 }
 
+TEST(static_capacity, erase_from_a_full_container) {
+  numbers values{1, 2, 3, 4};
+  values.erase(values.begin());
+  EXPECT_EQ(values, (numbers{2, 3, 4}));
+}
+
 // GCC used to warn about null pointers here, in optimized builds.
 TEST(static_capacity, zero_of_a_trivial_type) {
   ecpp::static_vector<int, 0> values;
@@ -158,20 +164,34 @@ TEST(static_capacity, zero_of_a_trivial_type) {
   EXPECT_TRUE(values.empty());
 }
 
-#if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
+#ifdef GTEST_HAS_DEATH_TEST
 TEST(static_capacity_death, violated_preconditions_are_caught) {
   numbers values;
   EXPECT_DEATH(static_cast<void>(values[0]), "");
+  EXPECT_DEATH(static_cast<void>(std::as_const(values)[0]), "");
   EXPECT_DEATH(static_cast<void>(values.front()), "");
   EXPECT_DEATH(static_cast<void>(values.back()), "");
   EXPECT_DEATH(values.pop_back(), "");
   values.assign(4, 1);
+#ifndef NDEBUG
   EXPECT_DEATH(values.unchecked_push_back(1), "");
+#endif
   values.assign(2, 1);
   EXPECT_DEATH(values.erase(values.end()), "");
   EXPECT_DEATH(values.erase(values.begin() + 1, values.begin()), "");
   EXPECT_DEATH(values.erase(values.begin(), values.begin() + 3), "");
   EXPECT_DEATH(values.insert(values.begin() + 3, 1), "");
   EXPECT_DEATH(values.insert(values.begin() + 3, 2, 1), "");
+  ecpp::static_vector<int, 0> zero;
+  EXPECT_DEATH(zero.erase(zero.begin()), "");
 }
+
+// The standard library decides about its own type.
+#if !defined(__cpp_lib_optional) || __cpp_lib_optional < 202506L
+TEST(static_capacity_death, access_to_an_empty_reference_is_caught) {
+  ecpp::optional_reference<std::string> const nothing;
+  EXPECT_DEATH(static_cast<void>(*nothing), "");
+  EXPECT_DEATH(static_cast<void>(nothing.operator->()), "");
+}
+#endif
 #endif
