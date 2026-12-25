@@ -123,7 +123,7 @@ jobs:
           - { name: Clang 18, preset: native-clang, standard: 23, clang: 18 }
           - { name: Clang latest, preset: native-clang, standard: 26, clang: latest, release: true }
           - { name: Clang 18 with libc++, preset: native-clang-libcxx, standard: 20, clang: 18, packages: libc++-18-dev libc++abi-18-dev }
-          - { name: Clang latest with libc++, preset: native-clang-libcxx, standard: 23, clang: latest, libcxx: true }
+          - { name: Clang latest with libc++, preset: native-clang-libcxx, standard: 26, clang: latest, libcxx: true }
           - { name: ASan and UBSan, preset: native-asan, standard: 23, clang: 18 }
           - { name: AArch64, preset: cross-aarch64, standard: 20, toolchain: aarch64-none-linux-gnu, packages: qemu-user }
           - { name: big-endian AArch64, preset: cross-aarch64be, standard: 20, toolchain: aarch64_be-none-linux-gnu, packages: qemu-user }

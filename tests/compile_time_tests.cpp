@@ -281,6 +281,32 @@ static_assert(sizeof(ecpp::optional_reference<resource>) == sizeof(resource *) &
 static_assert(std::is_trivially_copyable_v<ecpp::optional_reference<resource>> && std::is_standard_layout_v<ecpp::optional_reference<resource>>);
 static_assert(!std::is_convertible_v<ecpp::optional_reference<int>, bool>);
 
+// With C++26 these run on std::optional<T &> if the library has it, so they prove that the replacement behaves the same.
+template <typename T, typename... Args>
+concept implicitly_constructible = requires(void (*function)(T), Args &&...args) { function({std::forward<Args>(args)...}); };
+
+static_assert(std::is_constructible_v<ecpp::optional_reference<int>, std::in_place_t, int &>);
+static_assert(!implicitly_constructible<ecpp::optional_reference<int>, std::in_place_t, int &>);
+static_assert(!std::is_constructible_v<ecpp::optional_reference<int const>, std::in_place_t, int>);
+static_assert(!std::is_constructible_v<ecpp::optional_reference<int>, std::in_place_t, int const &>);
+static_assert(std::is_nothrow_convertible_v<std::nullopt_t, ecpp::optional_reference<int>>);
+static_assert(!std::is_constructible_v<ecpp::optional_reference<int>, std::nullptr_t>);
+static_assert(std::is_same_v<ecpp::optional_reference<int const>::value_type, int const>);
+static_assert(std::is_same_v<decltype(*std::declval<ecpp::optional_reference<int> const &>()), int &>);
+static_assert(std::is_same_v<decltype(std::declval<ecpp::optional_reference<int> const &>().value()), int &>);
+
+constexpr bool assignment_changes_the_target_only() {
+  int first = 1;
+  int second = 2;
+  ecpp::optional_reference<int> reference(std::in_place, first);
+  reference = ecpp::optional_reference<int>(std::in_place, second);
+  *reference = 3;
+  bool const assigned = first == 1 && second == 3 && reference.value() == 3;
+  reference = std::nullopt;
+  return assigned && !reference && second == 3;
+}
+static_assert(assignment_changes_the_target_only());
+
 } // namespace
 
 // Compiles every member, used or not.

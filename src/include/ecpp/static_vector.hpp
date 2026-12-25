@@ -131,7 +131,12 @@ public:
    *
    * @param target the object
    */
-  constexpr optional_reference(std::in_place_t /*tag*/, T &target) noexcept : object(std::addressof(target)) {}
+  constexpr explicit optional_reference(std::in_place_t /*tag*/, T &target) noexcept : object(std::addressof(target)) {}
+
+  /**
+   * Rejects temporary objects.
+   */
+  optional_reference(std::in_place_t /*tag*/, T const && /*target*/) = delete;
 
   /**
    * Checks whether there is an object.

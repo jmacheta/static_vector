@@ -133,6 +133,9 @@ The `try_` and `unchecked_` functions are those of `std::inplace_vector` of C++2
 `std::vector`. The `try_` functions return `ecpp::optional_reference<T>`: that is `std::optional<T &>` where the standard library has
 it, and a small class with the main part of its interface everywhere else.
 
+Compile all files of a program either with exceptions or without them. The linker keeps one copy of each function, so in a mixed
+program an error may call `std::abort()` even in a file that expects an exception.
+
 ## Differences from std::vector
 
 | Subject | `ecpp::static_vector` |
