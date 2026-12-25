@@ -290,7 +290,7 @@ public:
       });
       break;
     case 20:
-      check((subject.try_push_back(value) != nullptr) == (size < capacity), "try_push_back is wrong\n");
+      check(subject.try_push_back(value).has_value() == (size < capacity), "try_push_back is wrong\n");
       if(size < capacity) {
         reference.push_back(value);
       }

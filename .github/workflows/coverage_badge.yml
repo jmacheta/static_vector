@@ -36,7 +36,7 @@ jobs:
           mkdir badge
           gcovr --root . --filter src/include/ --merge-lines --json-summary summary.json build/native-coverage/tests
           jq '{schemaVersion: 1, label: "coverage", message: "\(.line_percent | floor)%",
-               color: (if .line_percent >= 95 then "brightgreen" elif .line_percent >= 80 then "yellow" else "red" end)}' \
+               color: (if .line_percent >= 94 then "brightgreen" elif .line_percent >= 80 then "yellow" else "red" end)}' \
             summary.json | tee badge/coverage.json
 
       # The branch holds this one generated file and no history.

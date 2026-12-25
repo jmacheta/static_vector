@@ -34,7 +34,6 @@ words:
  - asan
  - autobrief
  - buildroot
- - consteval
  - constexpr
  - constinit
  - cplusplus
@@ -45,6 +44,7 @@ words:
  - eabi
  - ecpp
  - endforeach
+ - endfunction
  - fpass
  - fsanitize
  - fstack
@@ -53,6 +53,7 @@ words:
  - glibcxx
  - gnueabihf
  - grecord
+ - hicpp
  - inplace
  - jmacheta
  - libc
@@ -63,11 +64,11 @@ words:
  - mainpage
  - mcpu
  - mdfile
- - microcontrollers
  - mspdbsrv
  - msvc
  - mthumb
  - noexcept
+ - nolintnextline
  - nullptr
  - paramdoc
  - penv

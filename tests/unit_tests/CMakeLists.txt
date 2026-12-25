@@ -21,5 +21,7 @@ gtest_discover_tests(static_vector_ut)
 add_executable(std_vector_ut)
 target_sources(std_vector_ut PRIVATE ${shared_tests})
 target_compile_definitions(std_vector_ut PRIVATE STATIC_VECTOR_TEST_REFERENCE)
+# GCC 15 warns about the std::vector of its own library in optimized builds.
+set_target_properties(std_vector_ut PROPERTIES COMPILE_WARNING_AS_ERROR OFF)
 target_link_libraries(std_vector_ut PRIVATE static_vector_test_support GTest::gtest_main)
 gtest_discover_tests(std_vector_ut TEST_PREFIX reference.)

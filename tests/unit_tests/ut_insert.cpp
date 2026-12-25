@@ -12,6 +12,35 @@ using test_support::tracked;
 using numbers = vector_under_test<int, 16>;
 using strings = vector_under_test<std::string, 16>;
 
+namespace {
+struct not_swappable {
+  int value;
+  friend void swap(not_swappable &, not_swappable &) = delete;
+};
+} // namespace
+
+TEST(insert, one_value_needs_no_swap) {
+  vector_under_test<not_swappable, 4> values;
+  values.push_back({2});
+  values.insert(values.begin(), not_swappable{1});
+  not_swappable const last{3};
+  values.insert(values.end(), last);
+  EXPECT_EQ(values[0].value, 1);
+  EXPECT_EQ(values[1].value, 2);
+  EXPECT_EQ(values[2].value, 3);
+}
+
+TEST(insert, iterators_that_overload_the_comma) {
+  int const source[]{1, 2, 3};
+  test_support::no_comma_iterator const first(source);
+  test_support::no_comma_iterator const last(source + 3);
+  numbers values(first, last);
+  values.insert(values.begin(), first, last);
+  EXPECT_EQ(values, (numbers{1, 2, 3, 1, 2, 3}));
+  values.assign(first, last);
+  EXPECT_EQ(values, (numbers{1, 2, 3}));
+}
+
 TEST(insert, one_value_at_every_position) {
   for(int position = 0; position <= 3; ++position) {
     numbers values{0, 1, 2};

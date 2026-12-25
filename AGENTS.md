@@ -8,7 +8,9 @@ How to work on this repository. [README.md](README.md) describes the library its
 | --- | --- |
 | `src/include/ecpp/static_vector.hpp` | The library: documented declarations first, details and definitions after them |
 | `tests/unit_tests/` | Google Test. The files in `shared_tests` run on `static_vector` and, as `std_vector_ut`, on `std::vector` |
-| `tests/compile_time_tests.cpp` | Tests by `static_assert`, the only ones that bare-metal builds have |
+| `tests/compile_time_tests.cpp` | Tests by `static_assert`, which bare-metal builds have too |
+| `tests/no_throwing_members_tests.cpp` | The same, with `ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS` |
+| `tests/compile_fail/` | Files that must fail to compile, each with the expected error |
 | `tests/fuzz/` | Differential fuzz target (`static_vector` against `std::vector`), and a driver that runs it in `ctest` and prints findings |
 | `tests/install/` | Installs the package and builds a consumer with `find_package` |
 | `cmake/*_presets.json` | Shared presets, and those for QEMU, bare metal and Wine |
@@ -56,6 +58,8 @@ These mutants survive, and no unit test can kill them:
 - `<` turned into `<=` in both `resize` functions: with equal sizes both branches do nothing.
 - Removed `std::destroy`: Mull reports the instances for types whose leak only AddressSanitizer sees. The `tracked` type covers the
   same lines.
+- Removed `require` of a size that fits, in `erase` and `swap`: always true, it only silences GCC warnings.
+- Removed `append_counted` in `swap`: Mull reports the instance for capacity 0, which has nothing to append.
 
 ## Rules
 
@@ -63,8 +67,13 @@ These mutants survive, and no unit test can kill them:
   `std::vector` with any standard library, the standard does not guarantee it: move it to `ut_static_capacity.cpp`.
 - The arguments of one call are evaluated in any order: do not modify and read a container in the same `EXPECT_EQ`.
 - Every member is `constexpr` and works without exceptions and RTTI.
-- Include guards, `snake_case`, template parameters in `CamelCase`, no `_` suffix on members. Every member is declared with a
+- The code does the same with every compiler and build type: no builtins, no `#if` on the compiler.
+- Errors have two functions. `fail` throws what `std::vector` throws, `require` checks a precondition and aborts. Only the
+  `unchecked_` members use `assert`.
+- Include guards, `snake_case`, template parameters in `CamelCase`, no `_` suffix on members. Every member of `static_vector` is declared with a
   Doxygen comment and defined at the end of the file. Comments are at most two short sentences.
+- Doxygen comments of functions, classes, concepts and namespaces are `/** */` blocks, with an empty line before `@param`, `@return` and
+  `@throws`. Only fields and type aliases have one-line `///` or `///<` comments, never several lines of them.
 - Headers are added with `FILE_SET HEADERS`, not `target_include_directories`. Options are defined only in the top-level
   `CMakeLists.txt`.
 

@@ -9,6 +9,21 @@ using test_support::tracked;
 using numbers = vector_under_test<int, 8>;
 using strings = vector_under_test<std::string, 8>;
 
+namespace {
+struct non_const_equality {
+  int value;
+  friend bool operator==(non_const_equality &lhs, int rhs) { return lhs.value == rhs; }
+};
+} // namespace
+
+TEST(erase, value_compares_non_const_elements) {
+  vector_under_test<non_const_equality, 4> values;
+  values.push_back({1});
+  values.push_back({2});
+  EXPECT_EQ(erase(values, 1), 1U);
+  EXPECT_EQ(values.front().value, 2);
+}
+
 TEST(erase, one_element) {
   strings values{long_string('a'), long_string('b'), long_string('c')};
   auto const next = values.erase(values.cbegin() + 1);

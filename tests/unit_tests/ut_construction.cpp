@@ -15,6 +15,32 @@ using test_support::tracked;
 using numbers = vector_under_test<int, 8>;
 using strings = vector_under_test<std::string, 8>;
 
+namespace {
+// The compiler knows the default member initializers only after the end of the outer class.
+struct outer {
+  struct aggregate {
+    int value = 7;
+  };
+  struct with_constructors {
+    int value = 7;
+    with_constructors() = default;
+    explicit with_constructors(int initial) : value(initial) {}
+  };
+  vector_under_test<aggregate, 4> aggregates;
+  vector_under_test<with_constructors, 4> others;
+};
+} // namespace
+
+TEST(construction, elements_of_a_nested_type) {
+  outer object;
+  object.aggregates.resize(2);
+  object.others.resize(2);
+  object.others.emplace_back(8);
+  EXPECT_EQ(object.aggregates.back().value, 7);
+  EXPECT_EQ(object.others.front().value, 7);
+  EXPECT_EQ(object.others.back().value, 8);
+}
+
 TEST(construction, default_is_empty) {
   numbers const values;
   EXPECT_TRUE(values.empty());
