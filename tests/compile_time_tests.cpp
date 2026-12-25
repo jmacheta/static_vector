@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -116,9 +117,9 @@ constexpr bool move_only_elements() {
   values.emplace_back(1);
   values.push_back(move_only(3));
   values.insert(values.begin() + 1, move_only(2));
-  bool const full = values.try_emplace_back(4) == nullptr;
+  bool const full = values.try_emplace_back(4) == std::nullopt;
   values.clear();
-  bool const added = values.try_push_back(move_only(1)) != nullptr;
+  bool const added = values.try_push_back(move_only(1)).has_value();
   values.unchecked_push_back(move_only(2));
   values.unchecked_emplace_back(3);
   static_vector<move_only, 3> const target(std::move(values));
@@ -260,8 +261,25 @@ static_assert(std::is_nothrow_move_constructible_v<static_vector<throwing_move, 
 static_assert(!std::is_convertible_v<std::size_t, static_vector<int, 3>>, "the size constructor is explicit");
 static_assert(!std::is_constructible_v<static_vector<int, 3>, void *, void *>, "only iterators form a range");
 
-// One pointer or less beyond the elements and the size.
-static_assert(sizeof(static_vector<std::byte, 64>) == 64 + sizeof(std::size_t));
+// The counter takes no more bytes than it needs.
+static_assert(sizeof(static_vector<std::byte, 64>) == 65 && sizeof(static_vector<std::byte, 255>) == 256);
+static_assert(sizeof(static_vector<std::byte, 256>) == 258 && sizeof(static_vector<std::byte, 65536>) == 65540);
+static_assert(sizeof(static_vector<int, 0>) == 1);
+
+constexpr bool counts_to_capacity() {
+  static_vector<char, 255> small(255);
+  static_vector<char, 256> large(256);
+  bool const full = !small.try_push_back('a') && !large.try_push_back('a');
+  small.pop_back();
+  large.resize(255);
+  return full && small.size() == 254 && large.size() == 255;
+}
+static_assert(counts_to_capacity());
+
+// Files compiled for C++20 and C++26 can be linked together only if both types look the same.
+static_assert(sizeof(ecpp::optional_reference<resource>) == sizeof(resource *) && alignof(ecpp::optional_reference<resource>) == alignof(resource *));
+static_assert(std::is_trivially_copyable_v<ecpp::optional_reference<resource>> && std::is_standard_layout_v<ecpp::optional_reference<resource>>);
+static_assert(!std::is_convertible_v<ecpp::optional_reference<int>, bool>);
 
 } // namespace
 

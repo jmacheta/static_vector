@@ -144,7 +144,7 @@ TEST(static_capacity, zero) {
   EXPECT_TRUE(values.empty());
   EXPECT_EQ(values.begin(), values.end());
   EXPECT_LENGTH_ERROR(values.push_back("a"));
-  EXPECT_EQ(values.try_push_back("a"), nullptr);
+  EXPECT_FALSE(values.try_push_back("a"));
   EXPECT_EQ(values, nothing{});
 }
 

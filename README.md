@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/jmacheta/static_vector)](https://github.com/jmacheta/static_vector/releases/latest)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20%20%7C%2023%20%7C%2026-blue?logo=cplusplus)](https://en.cppreference.com/w/cpp/20)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20bare%20metal-lightgrey)](https://github.com/jmacheta/static_vector#tested-everywhere)
-[![Compiler Explorer](https://img.shields.io/badge/try%20it-Compiler%20Explorer-67c52a?logo=compilerexplorer)](https://godbolt.org/z/PMfYTzP97)
+[![Compiler Explorer](https://img.shields.io/badge/try%20it-Compiler%20Explorer-67c52a?logo=compilerexplorer)](https://godbolt.org/z/s6YKhcYP4)
 [![License: MIT](https://img.shields.io/github/license/jmacheta/static_vector)](LICENSE.txt)
 
 `ecpp::static_vector<T, N>` stores up to `N` elements right inside the object. Same members, same iterators, same results as
@@ -24,7 +24,7 @@ values.append_range(std::array{5, 6});
 erase_if(values, [](int value) { return value % 2 != 0; }); // 0 2 4 6
 ```
 
-**[▶ Try it on Compiler Explorer](https://godbolt.org/z/PMfYTzP97)**: a short program that runs, ends itself on any use of `operator new`
+**[▶ Try it on Compiler Explorer](https://godbolt.org/z/s6YKhcYP4)**: a short program that runs, ends itself on any use of `operator new`
 and compiles with GCC, Clang, MSVC and for a Cortex-M0. On x86-64 this function from it becomes
 `mov eax, 3; ret`:
 
@@ -39,8 +39,9 @@ int last_of_three() {
 ## Why static_vector?
 
 - **Nothing new to learn.** Every member of the C++23 `std::vector` except the allocator. Swap the type, keep the code.
-- **No heap.** Memory use is known at compile time, and the only overhead is one `std::size_t`.
-- **Full is not fatal.** `push_back` throws and leaves the elements unchanged; `try_push_back` just returns a null pointer.
+- **No heap.** Memory use is known at compile time, and the only overhead is a counter of the smallest
+  type that fits: one byte up to 255 elements.
+- **Full is not fatal.** `push_back` throws and leaves the elements unchanged; `try_push_back` returns an empty optional.
 - **`constexpr` all the way.** Every operation works in constant expressions. Lookup tables of trivially destructible elements can be
   `constexpr` variables.
 - **Ready for embedded.** No exceptions or RTTI needed, and empty static containers need no run-time initialization.
@@ -129,8 +130,8 @@ values.unchecked_push_back(42); // the caller guarantees the space; checked by a
 ```
 
 The `try_` and `unchecked_` functions are those of `std::inplace_vector` of C++26, and code that uses them does not compile with
-`std::vector`. The `try_` functions return a pointer to the new element, where C++26 returns `std::optional<T &>`: testing the
-result and dereferencing it works with both.
+`std::vector`. The `try_` functions return `ecpp::optional_reference<T>`: that is `std::optional<T &>` where the standard library has
+it, and a small class with the main part of its interface everywhere else.
 
 ## Differences from std::vector
 
@@ -139,7 +140,7 @@ result and dereferencing it works with both.
 | Capacity | Always the template argument; `reserve` only checks it and `shrink_to_fit` does nothing |
 | Move and swap | Element by element: linear time, iterators and references do not follow the elements; `noexcept` only if the operations of `T` are |
 | Allocator | None: no `allocator_type`, no `get_allocator()`, no constructors that take one |
-| `std::erase`, `std::erase_if` | Call `erase(values, x)` and `erase_if(values, predicate)` without `std::` |
+| `std::erase`, `std::erase_if` | Call `erase(values, x)` and `erase_if(values, predicate)` without `std::`, which works with `std::vector` too; the standard forbids adding overloads to `std` |
 | Element type | Must be complete where the container is declared, and swappable to swap containers or insert several elements at once |
 | Constant expressions | An element type with a trivial destructor needs a `constexpr` default constructor or, up to a capacity of 256, a trivial copy constructor; for a `constexpr` variable that default constructor must initialize every member |
 | Iterators | Plain pointers, so `values.erase(0)` compiles (and is an error) where a `std::vector` with class iterators rejects it |

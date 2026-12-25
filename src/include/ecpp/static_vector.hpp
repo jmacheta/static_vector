@@ -6,10 +6,12 @@
 #include <compare>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <initializer_list>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
 #include <type_traits>
@@ -26,6 +28,12 @@ namespace ecpp {
 namespace static_vector_detail {
 
 template <typename T, std::size_t Capacity> class storage;
+
+/// Smallest unsigned type that counts to Capacity
+template <std::size_t Capacity>
+using smallest_size = std::conditional_t<
+    (Capacity <= UINT8_MAX), std::uint8_t,
+    std::conditional_t<(Capacity <= UINT16_MAX), std::uint16_t, std::conditional_t<(Capacity <= UINT32_MAX), std::uint32_t, std::size_t>>>;
 
 /**
  * An iterator that std::vector takes in its iterator-pair functions.
@@ -90,6 +98,104 @@ concept constexpr_explicitly_default_constructible = requires { typename std::bo
 
 } // namespace static_vector_detail
 
+#if defined(__cpp_lib_optional) && __cpp_lib_optional >= 202506L
+/// Reference to an object or nothing
+template <typename T> using optional_reference = std::optional<T &>;
+#else
+/**
+ * Reference to an object or nothing. Where the standard library has std::optional<T &> (C++26), this name is an alias of it.
+ *
+ * The class has a part of the interface of std::optional<T &> and the same layout, one pointer.
+ *
+ * @tparam T type of the object
+ */
+template <typename T> class optional_reference {
+  /// The object, or nullptr
+  T *object = nullptr;
+
+public:
+  using value_type = T; ///< Type of the object
+
+  /**
+   * Constructs an empty optional.
+   */
+  constexpr optional_reference() noexcept = default;
+
+  /**
+   * Constructs an empty optional.
+   */
+  constexpr optional_reference(std::nullopt_t /*tag*/) noexcept {}
+
+  /**
+   * Constructs an optional that refers to an object.
+   *
+   * @param target the object
+   */
+  constexpr optional_reference(std::in_place_t /*tag*/, T &target) noexcept : object(std::addressof(target)) {}
+
+  /**
+   * Checks whether there is an object.
+   *
+   * @return true if there is one
+   */
+  [[nodiscard]] constexpr bool has_value() const noexcept { return object != nullptr; }
+
+  /**
+   * Checks whether there is an object.
+   *
+   * @return true if there is one
+   */
+  [[nodiscard]] constexpr explicit operator bool() const noexcept { return object != nullptr; }
+
+  /**
+   * Returns the object, which must exist.
+   *
+   * @return Reference to the object
+   */
+  [[nodiscard]] constexpr T &operator*() const noexcept {
+    assert(object != nullptr);
+    return *object;
+  }
+
+  /**
+   * Accesses a member of the object, which must exist.
+   *
+   * @return Pointer to the object
+   */
+  [[nodiscard]] constexpr T *operator->() const noexcept {
+    assert(object != nullptr);
+    return object;
+  }
+
+  /**
+   * Returns the object, with a check.
+   *
+   * @return Reference to the object
+   *
+   * @throws std::bad_optional_access if there is no object
+   */
+  [[nodiscard]] constexpr T &value() const {
+    if(object == nullptr) {
+#ifdef __cpp_exceptions
+      throw std::bad_optional_access();
+#else
+      std::abort();
+#endif
+    }
+    return *object;
+  }
+
+  /**
+   * Checks whether an optional is empty.
+   *
+   * @param optional the optional
+   *
+   * @return true if it is empty
+   */
+  [[nodiscard]] friend constexpr bool operator==(optional_reference optional, std::nullopt_t /*tag*/) noexcept { return !optional.has_value(); }
+};
+#endif
+
 /**
  * Container with the interface of std::vector that keeps up to Capacity elements inside the object and never allocates memory at run time.
  *
@@ -103,8 +209,7 @@ concept constexpr_explicitly_default_constructible = requires { typename std::bo
  *   copy constructor. Each append to an empty container then initializes all of the storage.
  * - In builds without exceptions, errors call std::abort().
  *
- * The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26), but
- * the try_ members return a pointer instead of an optional reference.
+ * The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26).
  * Bad indices and positions are caught by assert, so only in builds without NDEBUG.
  *
  * @tparam T type of the elements
@@ -577,27 +682,27 @@ public:
    *
    * @param value value to copy
    *
-   * @return Pointer to the new element, or nullptr if the container is full
+   * @return Optional reference to the new element, empty if the container is full
    */
-  [[nodiscard]] constexpr pointer try_push_back(const_reference value);
+  [[nodiscard]] constexpr optional_reference<value_type> try_push_back(const_reference value);
 
   /**
    * Appends a value by moving it if there is space. The value is left alone if the container is full.
    *
    * @param value value to move from
    *
-   * @return Pointer to the new element, or nullptr if the container is full
+   * @return Optional reference to the new element, empty if the container is full
    */
-  [[nodiscard]] constexpr pointer try_push_back(value_type &&value);
+  [[nodiscard]] constexpr optional_reference<value_type> try_push_back(value_type &&value);
 
   /**
    * Appends an element constructed from arguments if there is space.
    *
    * @param args constructor arguments, left alone if the container is full
    *
-   * @return Pointer to the new element, or nullptr if the container is full
+   * @return Optional reference to the new element, empty if the container is full
    */
-  template <typename... Args> [[nodiscard]] constexpr pointer try_emplace_back(Args &&...args);
+  template <typename... Args> [[nodiscard]] constexpr optional_reference<value_type> try_emplace_back(Args &&...args);
 
   /**
    * Appends a copy of a value without checking the capacity.
@@ -789,7 +894,7 @@ template <typename T, std::size_t Capacity> class storage {
   };
 
 public:
-  std::size_t count = 0;
+  smallest_size<Capacity> count = 0;
 
   // At run time no member is initialized: compilers would clear the whole union.
   constexpr storage() noexcept {
@@ -865,7 +970,7 @@ class storage<T, Capacity> {
   buffer slots;
 
 public:
-  std::size_t count = 0;
+  smallest_size<Capacity> count = 0;
 
   /**
    * Must run before the first element is constructed.
@@ -905,7 +1010,7 @@ public:
 
 template <typename T> class storage<T, 0> {
 public:
-  std::size_t count = 0;
+  smallest_size<0> count = 0;
 
   constexpr void prepare() noexcept {}
   template <typename... Args> constexpr bool construct_first(Args &&.../*args*/) noexcept { return false; }
@@ -971,7 +1076,7 @@ template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capa
   if constexpr(!std::is_trivially_destructible_v<T>) {
     std::destroy(begin() + new_size, end());
   }
-  elements.count = new_size;
+  elements.count = static_cast<decltype(elements.count)>(new_size);
 }
 
 template <typename T, std::size_t Capacity>
@@ -999,7 +1104,7 @@ constexpr void static_vector<T, Capacity>::append_counted(It first, size_type ad
       }
     } else {
       std::uninitialized_copy_n(std::move(first), additional, end());
-      elements.count += additional;
+      elements.count = static_cast<decltype(elements.count)>(elements.count + additional);
     }
   }
 }
@@ -1129,7 +1234,7 @@ constexpr auto static_vector<T, Capacity>::operator=(std::initializer_list<value
 
 template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::assign(size_type count, const_reference value) {
   reserve(count);
-  std::fill(begin(), begin() + (std::min)(elements.count, count), value); // parentheses: windows.h defines min as a macro
+  std::fill(begin(), begin() + (std::min)(size(), count), value); // parentheses: windows.h defines min as a macro
   resize(count, value);
 }
 
@@ -1353,21 +1458,23 @@ constexpr void static_vector<T, Capacity>::append_range(Range &&range) {
   append_elements(range);
 }
 
-template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::try_push_back(const_reference value) -> pointer {
+template <typename T, std::size_t Capacity>
+constexpr auto static_vector<T, Capacity>::try_push_back(const_reference value) -> optional_reference<value_type> {
   return try_emplace_back(value);
 }
 
-template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::try_push_back(value_type &&value) -> pointer {
+template <typename T, std::size_t Capacity>
+constexpr auto static_vector<T, Capacity>::try_push_back(value_type &&value) -> optional_reference<value_type> {
   return try_emplace_back(std::move(value));
 }
 
 template <typename T, std::size_t Capacity>
 template <typename... Args>
-constexpr auto static_vector<T, Capacity>::try_emplace_back(Args &&...args) -> pointer {
+constexpr auto static_vector<T, Capacity>::try_emplace_back(Args &&...args) -> optional_reference<value_type> {
   if(elements.count == Capacity) {
-    return nullptr;
+    return std::nullopt;
   }
-  return std::addressof(unchecked_emplace_back(std::forward<Args>(args)...));
+  return optional_reference<value_type>(std::in_place, unchecked_emplace_back(std::forward<Args>(args)...));
 }
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::unchecked_push_back(const_reference value) -> reference {
