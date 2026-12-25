@@ -56,6 +56,7 @@ These mutants survive, and no unit test can kill them:
 - `<` turned into `<=` in both `resize` functions: with equal sizes both branches do nothing.
 - Removed `std::destroy`: Mull reports the instances for types whose leak only AddressSanitizer sees. The `tracked` type covers the
   same lines.
+- Removed `append_counted` in `swap`: Mull reports the instance for capacity 0, which has nothing to append.
 
 ## Rules
 

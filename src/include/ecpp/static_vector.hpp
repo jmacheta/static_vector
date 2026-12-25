@@ -38,9 +38,19 @@ concept ordered = std::three_way_comparable<T> || requires(T const &value) {
   { value < value } -> std::convertible_to<bool>;
 };
 
-/// A type whose value-initialization is a constant expression.
+/// A type that `{}` initializes in constant expressions. Only function bodies may ask: inside a class that encloses T the answer can be
+/// wrong or an error.
+template <typename T> constexpr bool initializes_from_braces() {
+  [[maybe_unused]] T const sample[1]{};
+  return true;
+}
 template <typename T>
-concept constexpr_default_constructible = requires { typename std::bool_constant<(static_cast<void>(T()), true)>; };
+concept constexpr_default_constructible =
+    requires(void (&function)(T)) { function({}); } && requires { typename std::bool_constant<initializes_from_braces<T>()>; };
+
+/// The same for `T()`, which types with an explicit default constructor need.
+template <typename T>
+concept constexpr_explicitly_default_constructible = requires { typename std::bool_constant<(static_cast<void>(T()), true)>; };
 
 [[noreturn]] inline void throw_length_error();
 [[noreturn]] inline void throw_out_of_range();
@@ -50,12 +60,17 @@ concept constexpr_default_constructible = requires { typename std::bool_constant
 /// Container with the interface of std::vector that keeps up to Capacity elements inside the object and never allocates memory at run time.
 ///
 /// Every member function of std::vector that is not listed below behaves as described in the C++ standard, with these differences:
-/// - capacity() is always Capacity. An operation that would exceed it throws std::length_error and leaves the elements unchanged.
+/// - capacity() is always Capacity. An operation that would exceed it throws std::length_error and leaves the elements unchanged,
+///   except for assign() and assign_range() from a single-pass range, which leave the container empty.
 /// - Moving and swapping work element by element, so they take linear time and invalidate iterators, pointers and references.
 /// - There is no allocator, and T must be a complete type.
+/// - Inserting several elements needs a swappable T.
+/// - In constant expressions, a T with a trivial destructor needs a constexpr default constructor or, up to a capacity of 256, a trivial
+///   copy constructor. Each append to an empty container then initializes all of the storage.
 /// - In builds without exceptions, errors call std::abort().
 ///
-/// The range members of C++23 are available in C++20 too. The try_ and unchecked_ members come from std::inplace_vector (C++26).
+/// The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26), but
+/// the try_ members return a pointer instead of an optional reference.
 /// Violated preconditions are caught by assert, so only in builds without NDEBUG.
 ///
 /// @tparam T type of the elements
@@ -77,7 +92,7 @@ public:
   using const_reverse_iterator = std::reverse_iterator<const_iterator>; ///< Reverse iterator over const elements
 
   /// Constructs an empty container.
-  constexpr static_vector() noexcept = default;
+  constexpr static_vector() noexcept;
 
   /// Constructs the container with value-initialized elements.
   /// @param[in] count number of elements
@@ -116,7 +131,7 @@ public:
   /// @param[in,out] other source of the elements
   constexpr static_vector(static_vector &&other) noexcept(Capacity == 0 || std::is_nothrow_move_constructible_v<T>);
 
-  /// Destroys the elements. Trivial if the destructor of T is and T is default constructible.
+  /// Destroys the elements. Trivial if Capacity is 0 or the destructor of T is trivial.
   constexpr ~static_vector() = default;
 
   /// Replaces the elements with copies of the elements of another container.
@@ -319,6 +334,7 @@ public:
   /// Removes an element.
   /// @param[in] position iterator to the element
   /// @return Iterator to the element that followed the removed one
+  /// @pre position != end()
   constexpr iterator erase(const_iterator position);
 
   /// Removes the elements of [first, last).
@@ -409,11 +425,22 @@ private:
   /// Destroys all elements from the given index on.
   constexpr void truncate(size_type new_size) noexcept;
 
+  /// Converts the length of a range. Throws if it exceeds Capacity, also when size_type cannot represent it.
+  template <typename Length> static constexpr size_type checked_length(Length length);
+
+  /// Converts a position to an index.
+  constexpr difference_type index_of(const_iterator position) const noexcept;
+
   /// Appends [first, first + additional); the space must have been checked.
   template <typename It> constexpr void append_counted(It first, size_type additional);
 
+  /// Appends [first, last).
   template <typename It> constexpr void append_iterators(It first, It last);
+
+  /// Appends the elements of a range.
   template <typename Range> constexpr void append_elements(Range &&range);
+
+  /// Appends [first, last), whose length is known only at the end. Removes the new elements again if they do not fit.
   template <typename It, typename Sentinel> constexpr void append_single_pass(It first, Sentinel last);
 
   /// Appends elements constructed from the same arguments: none or one value. Has no effects if a constructor throws.
@@ -473,7 +500,12 @@ template <typename T, std::size_t Capacity> class storage {
 public:
   std::size_t count = 0;
 
-  constexpr storage() noexcept : allocated(nullptr) {}
+  // At run time no member is initialized: compilers would clear the whole union.
+  constexpr storage() noexcept {
+    if(std::is_constant_evaluated()) {
+      allocated = nullptr;
+    }
+  }
   storage(storage const &) = delete;
   storage(storage &&) = delete;
   storage &operator=(storage const &) = delete;
@@ -495,6 +527,7 @@ public:
       }
     }
   }
+  template <typename... Args> constexpr bool construct_first(Args &&.../*args*/) noexcept { return false; }
   constexpr T *data() noexcept {
     if(std::is_constant_evaluated()) {
       return allocated;
@@ -509,25 +542,63 @@ public:
   }
 };
 
-/// Elements and their number, for types that need no destruction. Constant evaluation starts with value-initialized elements, so a constexpr variable
-/// can hold the container.
+/// Elements and their number, for types with a trivial destructor. Constant evaluation initializes the whole array with the first element,
+/// so a constexpr variable can hold the container.
 template <typename T, std::size_t Capacity>
-  requires(Capacity != 0 && std::is_trivially_destructible_v<T> && constexpr_default_constructible<T>)
+  requires(Capacity != 0 && std::is_trivially_destructible_v<T>)
 class storage<T, Capacity> {
-  struct uninitialized {};
-  struct initialized {};
+  /// Largest capacity that copies of the first element fill, because each one takes part in a pack expansion.
+  static constexpr std::size_t largest_copied = 256;
+
+  struct from_braces {};
+  struct from_parentheses {};
   union buffer {
     unsigned char none;
     T elements[Capacity];
-    constexpr explicit buffer(uninitialized /*tag*/) noexcept : none{} {}
-    constexpr explicit buffer(initialized /*tag*/) : elements() {}
+
+    // At run time no member is initialized: compilers would clear the whole union.
+    constexpr buffer() noexcept {
+      if(std::is_constant_evaluated()) {
+        none = 0;
+      }
+    }
+    constexpr explicit buffer(from_braces /*tag*/) : elements{} {}
+    constexpr explicit buffer(from_parentheses /*tag*/) : elements() {}
+    template <std::size_t... Index>
+    constexpr explicit buffer(std::index_sequence<Index...> /*tag*/, T const &value) : elements{(static_cast<void>(Index), value)...} {}
   };
-  buffer slots = std::is_constant_evaluated() ? buffer(initialized{}) : buffer(uninitialized{});
+  buffer slots;
 
 public:
   std::size_t count = 0;
 
-  constexpr void prepare() noexcept {}
+  /// Must run before the first element is constructed.
+  constexpr void prepare() {
+    if(std::is_constant_evaluated()) {
+      if(count == 0) {
+        if constexpr(constexpr_default_constructible<T>) {
+          std::construct_at(&slots, from_braces{});
+        } else if constexpr(constexpr_explicitly_default_constructible<T>) {
+          std::construct_at(&slots, from_parentheses{});
+        }
+      }
+    }
+  }
+
+  /// Constructs the first element during constant evaluation if prepare() cannot: the others become copies of it.
+  /// @return false if the element is still to be constructed
+  template <typename... Args> constexpr bool construct_first(Args &&...args) {
+    if constexpr(Capacity <= largest_copied && std::is_trivially_copy_constructible_v<T> && !constexpr_default_constructible<T> &&
+                 !constexpr_explicitly_default_constructible<T>) {
+      if(std::is_constant_evaluated()) {
+        if(count == 0) {
+          std::construct_at(&slots, std::make_index_sequence<Capacity>{}, T(std::forward<Args>(args)...));
+          return true;
+        }
+      }
+    }
+    return false;
+  }
   constexpr T *data() noexcept { return slots.elements; }
   [[nodiscard]] constexpr T const *data() const noexcept { return slots.elements; }
 };
@@ -537,6 +608,7 @@ public:
   std::size_t count = 0;
 
   constexpr void prepare() noexcept {}
+  template <typename... Args> constexpr bool construct_first(Args &&.../*args*/) noexcept { return false; }
   constexpr T *data() noexcept { return nullptr; }
   [[nodiscard]] constexpr T const *data() const noexcept { return nullptr; }
 };
@@ -578,6 +650,22 @@ template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capa
   }
 }
 
+template <typename T, std::size_t Capacity>
+template <typename Length>
+constexpr auto static_vector<T, Capacity>::checked_length(Length length) -> size_type {
+  auto const converted = static_cast<size_type>(length);
+  if(converted > Capacity || static_cast<Length>(converted) != length) {
+    static_vector_detail::throw_length_error();
+  }
+  return converted;
+}
+
+template <typename T, std::size_t Capacity>
+constexpr auto static_vector<T, Capacity>::index_of(const_iterator position) const noexcept -> difference_type {
+  assert(cbegin() <= position && position <= cend());
+  return position - cbegin();
+}
+
 template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::truncate(size_type new_size) noexcept {
   if constexpr(!std::is_trivially_destructible_v<T>) {
     std::destroy(begin() + new_size, end());
@@ -590,7 +678,10 @@ template <typename... Args>
 constexpr auto static_vector<T, Capacity>::unchecked_emplace_back(Args &&...args) -> reference {
   assert(elements.count < Capacity);
   elements.prepare();
-  auto *const element = std::construct_at(elements.data() + elements.count, std::forward<Args>(args)...);
+  auto *const element = elements.data() + elements.count;
+  if(!elements.construct_first(std::forward<Args>(args)...)) {
+    std::construct_at(element, std::forward<Args>(args)...);
+  }
   ++elements.count;
   return *element;
 }
@@ -598,13 +689,17 @@ constexpr auto static_vector<T, Capacity>::unchecked_emplace_back(Args &&...args
 template <typename T, std::size_t Capacity>
 template <typename It>
 constexpr void static_vector<T, Capacity>::append_counted(It first, size_type additional) {
-  if(std::is_constant_evaluated()) {
-    for(; additional != 0; --additional, ++first) {
-      unchecked_emplace_back(*first);
+  // With no capacity there is nothing to append, and GCC warns about copying to a null pointer.
+  if constexpr(Capacity != 0) {
+    if(std::is_constant_evaluated()) {
+      for(; additional != 0; --additional) {
+        unchecked_emplace_back(*first);
+        ++first;
+      }
+    } else {
+      std::uninitialized_copy_n(std::move(first), additional, end());
+      elements.count += additional;
     }
-  } else {
-    std::uninitialized_copy_n(std::move(first), additional, end());
-    elements.count += additional;
   }
 }
 
@@ -624,7 +719,7 @@ constexpr void static_vector<T, Capacity>::append_single_pass(It first, Sentinel
 template <typename T, std::size_t Capacity> template <typename It> constexpr void static_vector<T, Capacity>::append_iterators(It first, It last) {
   using category = typename std::iterator_traits<It>::iterator_category;
   if constexpr(std::derived_from<category, std::forward_iterator_tag>) {
-    auto const additional = static_cast<size_type>(std::distance(first, last));
+    auto const additional = checked_length(std::distance(first, last));
     require_space(additional);
     append_counted(first, additional);
   } else {
@@ -634,11 +729,12 @@ template <typename T, std::size_t Capacity> template <typename It> constexpr voi
 
 template <typename T, std::size_t Capacity> template <typename Range> constexpr void static_vector<T, Capacity>::append_elements(Range &&range) {
   if constexpr(std::ranges::sized_range<Range> || std::ranges::forward_range<Range>) {
-    auto const additional = static_cast<size_type>(std::ranges::distance(range));
+    auto const additional = checked_length(std::ranges::distance(range));
     require_space(additional);
     auto first = std::ranges::begin(range);
-    for(size_type i = 0; i != additional; ++i, ++first) {
+    for(size_type i = 0; i != additional; ++i) {
       unchecked_emplace_back(*first);
+      ++first;
     }
   } else {
     append_single_pass(std::ranges::begin(range), std::ranges::end(range));
@@ -649,7 +745,7 @@ template <typename T, std::size_t Capacity>
 template <typename... Args>
 constexpr void static_vector<T, Capacity>::append_copies(size_type additional, Args const &...args) {
   require_space(additional);
-  struct rollback {
+  struct rollback { // NOLINT(cppcoreguidelines-special-member-functions,hicpp-special-member-functions)
     static_vector *target;
     size_type size;
     constexpr ~rollback() { target->truncate(size); }
@@ -660,12 +756,15 @@ constexpr void static_vector<T, Capacity>::append_copies(size_type additional, A
   guard.size = elements.count;
 }
 
-// ponytail: about three moves per shifted element; shift with move_backward if insertion in the middle ever shows up in a profile
 template <typename T, std::size_t Capacity>
 constexpr auto static_vector<T, Capacity>::rotate_into_place(difference_type position, size_type first_new) -> iterator {
   std::rotate(begin() + position, begin() + first_new, end());
   return begin() + position;
 }
+
+// Not defaulted: value-initialization would clear all of the storage first, in Clang even if defaulted here.
+// NOLINTNEXTLINE(hicpp-use-equals-default,modernize-use-equals-default)
+template <typename T, std::size_t Capacity> constexpr static_vector<T, Capacity>::static_vector() noexcept {}
 
 template <typename T, std::size_t Capacity> constexpr static_vector<T, Capacity>::static_vector(size_type count) : static_vector() {
   append_copies(count);
@@ -738,7 +837,7 @@ template <typename T, std::size_t Capacity>
 template <static_vector_detail::legacy_input_iterator InputIt>
 constexpr void static_vector<T, Capacity>::assign(InputIt first, InputIt last) {
   if constexpr(std::derived_from<typename std::iterator_traits<InputIt>::iterator_category, std::forward_iterator_tag>) {
-    reserve(static_cast<size_type>(std::distance(first, last)));
+    checked_length(std::distance(first, last));
   }
   clear();
   append_iterators(std::move(first), std::move(last));
@@ -752,7 +851,7 @@ template <typename T, std::size_t Capacity>
 template <static_vector_detail::compatible_range<T> Range>
 constexpr void static_vector<T, Capacity>::assign_range(Range &&range) {
   if constexpr(std::ranges::sized_range<Range> || std::ranges::forward_range<Range>) {
-    reserve(static_cast<size_type>(std::ranges::distance(range)));
+    checked_length(std::ranges::distance(range));
   }
   clear();
   append_elements(range);
@@ -872,7 +971,7 @@ constexpr auto static_vector<T, Capacity>::insert(const_iterator position, value
 
 template <typename T, std::size_t Capacity>
 constexpr auto static_vector<T, Capacity>::insert(const_iterator position, size_type count, const_reference value) -> iterator {
-  auto const index = position - cbegin();
+  auto const index = index_of(position);
   auto const old_size = elements.count;
   append_copies(count, value);
   return rotate_into_place(index, old_size);
@@ -881,7 +980,7 @@ constexpr auto static_vector<T, Capacity>::insert(const_iterator position, size_
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::legacy_input_iterator InputIt>
 constexpr auto static_vector<T, Capacity>::insert(const_iterator position, InputIt first, InputIt last) -> iterator {
-  auto const index = position - cbegin();
+  auto const index = index_of(position);
   auto const old_size = elements.count;
   append_iterators(std::move(first), std::move(last));
   return rotate_into_place(index, old_size);
@@ -895,7 +994,7 @@ constexpr auto static_vector<T, Capacity>::insert(const_iterator position, std::
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::compatible_range<T> Range>
 constexpr auto static_vector<T, Capacity>::insert_range(const_iterator position, Range &&range) -> iterator {
-  auto const index = position - cbegin();
+  auto const index = index_of(position);
   auto const old_size = elements.count;
   append_elements(range);
   return rotate_into_place(index, old_size);
@@ -904,21 +1003,33 @@ constexpr auto static_vector<T, Capacity>::insert_range(const_iterator position,
 template <typename T, std::size_t Capacity>
 template <typename... Args>
 constexpr auto static_vector<T, Capacity>::emplace(const_iterator position, Args &&...args) -> iterator {
-  auto const index = position - cbegin();
-  auto const old_size = elements.count;
-  emplace_back(std::forward<Args>(args)...);
-  return rotate_into_place(index, old_size);
+  auto const index = index_of(position);
+  auto *const last = std::addressof(emplace_back(std::forward<Args>(args)...));
+  auto *const target = begin() + index;
+  // With no capacity emplace_back has thrown, but GCC still warns about moving to a null pointer.
+  if constexpr(Capacity != 0) {
+    if(target != last) {
+      value_type value(std::move(*last));
+      std::move_backward(target, last, end());
+      *target = std::move(value);
+    }
+  }
+  return target;
 }
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::erase(const_iterator position) -> iterator {
+  assert(position != cend());
   return erase(position, position + 1);
 }
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::erase(const_iterator first, const_iterator last) -> iterator {
-  auto const target = begin() + (first - cbegin());
-  if(first != last) {
-    auto *const new_end = std::move(begin() + (last - cbegin()), end(), target);
-    truncate(static_cast<size_type>(new_end - begin()));
+  assert(first <= last);
+  auto *const target = begin() + index_of(first);
+  if constexpr(Capacity != 0) {
+    if(first != last) {
+      auto *const new_end = std::move(begin() + index_of(last), end(), target);
+      truncate(static_cast<size_type>(new_end - begin()));
+    }
   }
   return target;
 }
@@ -1021,7 +1132,7 @@ constexpr void swap(static_vector<T, Capacity> &lhs, static_vector<T, Capacity> 
 }
 
 template <typename T, std::size_t Capacity, typename U> constexpr std::size_t erase(static_vector<T, Capacity> &container, U const &value) {
-  return erase_if(container, [&value](T const &element) -> bool { return element == value; });
+  return erase_if(container, [&value](T &element) -> bool { return element == value; });
 }
 
 template <typename T, std::size_t Capacity, typename Predicate>

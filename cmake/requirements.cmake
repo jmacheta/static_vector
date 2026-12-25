@@ -1,6 +1,5 @@
-include(${CMAKE_CURRENT_LIST_DIR}/CPM.cmake)
-
 if (STATIC_VECTOR_TESTS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  include(${CMAKE_CURRENT_LIST_DIR}/CPM.cmake)
   CPMAddPackage("gh:google/googletest@1.17.0")
   target_compile_options(gtest PUBLIC $<$<CXX_COMPILER_ID:GNU,Clang>:-Wno-null-dereference>)
   # -DCMAKE_COMPILE_WARNING_AS_ERROR=ON is for our code: new compilers warn about GoogleTest and its headers.

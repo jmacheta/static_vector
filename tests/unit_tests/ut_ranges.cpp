@@ -12,6 +12,13 @@ using numbers = vector_under_test<int, 8>;
 
 #if !defined(STATIC_VECTOR_TEST_REFERENCE) || defined(__cpp_lib_containers_ranges)
 
+TEST(ranges, iterators_that_overload_the_comma) {
+  int const source[]{1, 2, 3};
+  numbers values;
+  values.append_range(std::ranges::subrange(test_support::no_comma_iterator(source), test_support::no_comma_iterator(source + 3)));
+  EXPECT_EQ(values, (numbers{1, 2, 3}));
+}
+
 TEST(ranges, append) {
   numbers values{1};
   values.append_range(std::list<int>{2, 3});

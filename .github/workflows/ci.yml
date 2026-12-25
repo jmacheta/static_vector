@@ -96,6 +96,10 @@ jobs:
           jq -r '.[].file' build/tidy/compile_commands.json |
             xargs -P "$(nproc)" -I{} clang-tidy-21 -p build/tidy --quiet --warnings-as-errors='*' --header-filter='(src/include|tests)/' {}
 
+      # Above, the header is checked with the relaxed rules of the tests.
+      - name: clang-tidy on the header alone
+        run: clang-tidy-21 --quiet --warnings-as-errors='*' src/include/ecpp/static_vector.hpp -- -x c++ -std=c++20
+
   linux:
     name: linux (${{ matrix.name }}, C++${{ matrix.standard }})
     runs-on: ubuntu-24.04
@@ -106,17 +110,17 @@ jobs:
         include:
           # GCC and the cross compilers come from setup-gcc-toolchain; the oldest supported versions are pinned, "latest" shows
           # a new release that breaks the build.
-          - { name: GCC 12, preset: native-gcc, standard: 20, toolchain: x86_64-gcc, version: 12.5.0-1, cmake: 3.25.2 }
+          - { name: GCC 12, preset: native-gcc, standard: 20, toolchain: x86_64-gcc, version: 12.5.0-1, cmake: 3.25.2, release: true }
           - { name: GCC 13, preset: native-gcc, standard: 23, toolchain: x86_64-gcc, version: 13.4.0-1 }
           - { name: GCC 14, preset: native-gcc, standard: 23, toolchain: x86_64-gcc, version: 14.3.0-1 }
           - { name: GCC latest, preset: native-gcc, standard: 20, toolchain: x86_64-gcc }
-          - { name: GCC latest, preset: native-gcc, standard: 23, toolchain: x86_64-gcc }
+          - { name: GCC latest, preset: native-gcc, standard: 23, toolchain: x86_64-gcc, release: true }
           - { name: GCC latest, preset: native-gcc, standard: 26, toolchain: x86_64-gcc }
           - { name: GCC latest without exceptions, preset: native-gcc-no-exceptions, standard: 20, toolchain: x86_64-gcc }
           - { name: Clang 16, preset: native-clang, standard: 20, clang: 16 }
           - { name: Clang 17, preset: native-clang, standard: 20, clang: 17 }
           - { name: Clang 18, preset: native-clang, standard: 23, clang: 18 }
-          - { name: Clang latest, preset: native-clang, standard: 26, clang: latest }
+          - { name: Clang latest, preset: native-clang, standard: 26, clang: latest, release: true }
           - { name: Clang 18 with libc++, preset: native-clang-libcxx, standard: 20, clang: 18, packages: libc++-18-dev libc++abi-18-dev }
           - { name: Clang latest with libc++, preset: native-clang-libcxx, standard: 23, clang: latest, libcxx: true }
           - { name: ASan and UBSan, preset: native-asan, standard: 23, clang: 18 }
@@ -175,6 +179,13 @@ jobs:
       - name: Test
         if: ${{ !matrix.compile_only }}
         run: ctest --preset ${{ matrix.preset }}-debug
+
+      # The optimizer finds more to warn about.
+      - name: Build and test Release
+        if: matrix.release
+        run: |
+          cmake --build build/${{ matrix.preset }} --config Release -- -k 0
+          ctest --test-dir build/${{ matrix.preset }} -C Release --output-on-failure
 
   macos:
     name: macos (Apple Clang)

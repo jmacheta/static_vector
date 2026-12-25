@@ -119,6 +119,75 @@ constexpr bool run_time_default_constructor() {
 }
 static_assert(run_time_default_constructor());
 
+struct no_default {
+  int value;
+  constexpr explicit no_default(int initial) : value(initial) {}
+};
+// The constructor must run once, with the arguments as they are.
+struct ticket {
+  int number;
+  constexpr explicit ticket(int &next) : number(next++) {}
+};
+constexpr bool constructors_run_once() {
+  int next = 1;
+  static_vector<ticket, 4> tickets;
+  tickets.emplace_back(next);
+  tickets.emplace_back(next);
+  return next == 3 && tickets[0].number == 1 && tickets[1].number == 2;
+}
+static_assert(constructors_run_once());
+
+struct explicit_default {
+  int value = 2;
+  explicit explicit_default() = default;
+  constexpr explicit_default(explicit_default &&) = default;
+};
+constexpr bool explicit_default_constructor() {
+  static_vector<explicit_default, 2000> values;
+  values.resize(2);
+  return values[1].value == 2;
+}
+static_assert(explicit_default_constructor());
+
+struct aggregate {
+  int first;
+  int second;
+};
+constexpr static_vector<no_default, 4> no_default_table{no_default{1}, no_default{2}};
+static_assert(no_default_table.size() == 2 && no_default_table[1].value == 2);
+constexpr static_vector<aggregate, 4> aggregate_table{aggregate{.first = 1, .second = 2}};
+static_assert(aggregate_table[0].second == 2);
+constexpr static_vector<std::array<int, 3>, 4> array_table{{1, 2, 3}};
+static_assert(array_table[0][2] == 3);
+constexpr static_vector<int, 20000> large_table{1, 2, 3};
+static_assert(large_table.back() == 3);
+
+// Inside the enclosing class the compiler does not know the default member initializers yet.
+struct enclosing {
+  struct nested {
+    int value = 7;
+  };
+  struct member {
+    nested inner;
+  };
+  struct derived : nested {};
+  static_vector<nested, 4> values;
+  static_vector<member, 4> members;
+  static_vector<derived, 4> bases;
+  static_vector<std::array<nested, 2>, 4> arrays;
+};
+static_assert(std::is_default_constructible_v<enclosing::nested> && std::is_default_constructible_v<enclosing::member>);
+static_assert(std::is_trivially_destructible_v<enclosing>);
+constexpr static_vector<enclosing::nested, 4> nested_table{enclosing::nested{3}};
+static_assert(nested_table[0].value == 3);
+
+constexpr bool nested_elements() {
+  enclosing object;
+  object.values.resize(2);
+  return object.values.size() == 2 && object.values[1].value == 7;
+}
+static_assert(nested_elements());
+
 constexpr bool ranges() {
   static_vector<int, 8> values;
   values.append_range(std::views::iota(1, 3));

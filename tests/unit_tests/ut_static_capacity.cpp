@@ -4,6 +4,7 @@
 
 #include <array>
 #include <limits>
+#include <ranges>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -67,6 +68,40 @@ TEST(static_capacity, failed_insertion_keeps_the_elements) {
   EXPECT_EQ(values, before);
 }
 
+TEST(static_capacity, single_pass_assignment_that_fails_leaves_nothing) {
+  numbers values{1, 2};
+  int position = 0;
+  EXPECT_LENGTH_ERROR(values.assign(single_pass_iterator(position, 5), single_pass_iterator{}));
+#ifdef __cpp_exceptions
+  EXPECT_TRUE(values.empty());
+#endif
+  std::istringstream input("1 2 3 4 5");
+  EXPECT_LENGTH_ERROR(values.assign_range(std::ranges::istream_view<int>(input)));
+#ifdef __cpp_exceptions
+  EXPECT_TRUE(values.empty());
+#endif
+}
+
+TEST(static_capacity, single_pass_insertion_that_fails_keeps_the_elements) {
+  numbers values{1, 2};
+  int position = 0;
+  EXPECT_LENGTH_ERROR(values.insert(values.begin(), single_pass_iterator(position, 3), single_pass_iterator{}));
+  std::istringstream input("1 2 3");
+  EXPECT_LENGTH_ERROR(values.insert_range(values.begin(), std::ranges::istream_view<int>(input)));
+  EXPECT_EQ(values, (numbers{1, 2}));
+}
+
+// On 32-bit targets std::size_t cannot represent this length: its lower half is 2.
+TEST(static_capacity, longer_than_size_type) {
+  auto const range = std::views::iota(0LL, 0x1'0000'0002LL);
+  ecpp::static_vector<long long, 4> values{1, 2};
+  auto const before = values;
+  EXPECT_LENGTH_ERROR(values.append_range(range));
+  EXPECT_LENGTH_ERROR(values.assign_range(range));
+  EXPECT_LENGTH_ERROR(values.insert_range(values.begin(), range));
+  EXPECT_EQ(values, before);
+}
+
 TEST(static_capacity, full_container_rejects_elements) {
   numbers values{1, 2, 3, 4};
   int const value = 5;
@@ -103,6 +138,15 @@ TEST(static_capacity, zero) {
   EXPECT_EQ(values, nothing{});
 }
 
+// GCC used to warn about null pointers here, in optimized builds.
+TEST(static_capacity, zero_of_a_trivial_type) {
+  ecpp::static_vector<int, 0> values;
+  EXPECT_EQ(values.erase(values.begin(), values.end()), values.end());
+  EXPECT_LENGTH_ERROR(values.insert(values.begin(), 1));
+  EXPECT_LENGTH_ERROR(values.insert(values.begin(), 2, 1));
+  EXPECT_TRUE(values.empty());
+}
+
 #if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
 TEST(static_capacity_death, violated_preconditions_are_caught) {
   numbers values;
@@ -112,5 +156,11 @@ TEST(static_capacity_death, violated_preconditions_are_caught) {
   EXPECT_DEATH(values.pop_back(), "");
   values.assign(4, 1);
   EXPECT_DEATH(values.unchecked_push_back(1), "");
+  values.assign(2, 1);
+  EXPECT_DEATH(values.erase(values.end()), "");
+  EXPECT_DEATH(values.erase(values.begin() + 1, values.begin()), "");
+  EXPECT_DEATH(values.erase(values.begin(), values.begin() + 3), "");
+  EXPECT_DEATH(values.insert(values.begin() + 3, 1), "");
+  EXPECT_DEATH(values.insert(values.begin() + 3, 2, 1), "");
 }
 #endif

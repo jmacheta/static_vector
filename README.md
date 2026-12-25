@@ -7,6 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/jmacheta/static_vector)](https://github.com/jmacheta/static_vector/releases/latest)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20%20%7C%2023%20%7C%2026-blue?logo=cplusplus)](https://en.cppreference.com/w/cpp/20)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20bare%20metal-lightgrey)](https://github.com/jmacheta/static_vector#tested-everywhere)
+[![Compiler Explorer](https://img.shields.io/badge/try%20it-Compiler%20Explorer-67c52a?logo=compilerexplorer)](https://godbolt.org/z/PMfYTzP97)
 [![License: MIT](https://img.shields.io/github/license/jmacheta/static_vector)](LICENSE.txt)
 
 `ecpp::static_vector<T, N>` stores up to `N` elements right inside the object. Same members, same iterators, same results as
@@ -23,13 +24,25 @@ values.append_range(std::array{5, 6});
 erase_if(values, [](int value) { return value % 2 != 0; }); // 0 2 4 6
 ```
 
+**[▶ Try it on Compiler Explorer](https://godbolt.org/z/PMfYTzP97)**: a short program that runs, ends itself on any heap allocation
+and compiles with GCC, Clang, MSVC and for a Cortex-M0. On x86-64 this function from it becomes
+`mov eax, 3; ret`:
+
+```cpp
+int last_of_three() {
+  ecpp::static_vector<int, 8> values{1, 2};
+  values.push_back(3);
+  return values.back();
+}
+```
+
 ## Why static_vector?
 
 - **Nothing new to learn.** Every member of the C++23 `std::vector` except the allocator. Swap the type, keep the code.
 - **No heap.** Memory use is known at compile time, and the only overhead is one `std::size_t`.
 - **Full is not fatal.** `push_back` throws and leaves the elements unchanged; `try_push_back` just returns a null pointer.
-- **`constexpr` all the way.** Every operation works in constant expressions, with any element type. Lookup tables of trivially
-  destructible elements can be `constexpr` variables.
+- **`constexpr` all the way.** Every operation works in constant expressions. Lookup tables of trivially destructible elements can be
+  `constexpr` variables.
 - **Ready for embedded.** No exceptions or RTTI needed, and empty static containers need no run-time initialization.
 - **Tested against the real thing.** One test suite runs on both containers, and a fuzzer compares them operation by operation.
 
@@ -50,7 +63,7 @@ CMake 3.25 or newer is required. Pick your way:
 With [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) included in your project:
 
 ```cmake
-CPMAddPackage("gh:jmacheta/static_vector@2.0.0")
+CPMAddPackage("gh:jmacheta/static_vector@2.0.1")
 
 target_link_libraries(my_target PRIVATE ecpp::static_vector)
 ```
@@ -65,7 +78,7 @@ include(FetchContent)
 FetchContent_Declare(
   static_vector
   GIT_REPOSITORY https://github.com/jmacheta/static_vector.git
-  GIT_TAG v2.0.0
+  GIT_TAG v2.0.1
 )
 FetchContent_MakeAvailable(static_vector)
 
@@ -80,7 +93,7 @@ target_link_libraries(my_target PRIVATE ecpp::static_vector)
 Install the library once:
 
 ```sh
-git clone --branch v2.0.0 https://github.com/jmacheta/static_vector.git
+git clone --branch v2.0.1 https://github.com/jmacheta/static_vector.git
 cmake -S static_vector -B static_vector/build -DSTATIC_VECTOR_TESTS=OFF
 cmake --install static_vector/build --prefix /your/prefix
 ```
@@ -108,15 +121,16 @@ standard library.
 ```cpp
 values.push_back(42); // throws std::length_error; calls std::abort() in builds without exceptions
 
-if(values.try_push_back(42) == nullptr) {
+if(!values.try_push_back(42)) {
   // full, nothing was added
 }
 
 values.unchecked_push_back(42); // the caller guarantees the space; checked by assert only
 ```
 
-The `try_` and `unchecked_` functions come from `std::inplace_vector` of C++26. Code that uses them does not compile with
-`std::vector`.
+The `try_` and `unchecked_` functions are those of `std::inplace_vector` of C++26, and code that uses them does not compile with
+`std::vector`. The `try_` functions return a pointer to the new element, where C++26 returns `std::optional<T &>`: testing the
+result and dereferencing it works with both.
 
 ## Differences from std::vector
 
@@ -126,10 +140,13 @@ The `try_` and `unchecked_` functions come from `std::inplace_vector` of C++26. 
 | Move and swap | Element by element: linear time, iterators and references do not follow the elements; `noexcept` only if the operations of `T` are |
 | Allocator | None: no `allocator_type`, no `get_allocator()`, no constructors that take one |
 | `std::erase`, `std::erase_if` | Call `erase(values, x)` and `erase_if(values, predicate)` without `std::` |
-| Element type | Must be complete where the container is declared |
+| Element type | Must be complete where the container is declared, and swappable to insert several elements at once |
+| Constant expressions | An element type with a trivial destructor needs a `constexpr` default constructor or, up to a capacity of 256, a trivial copy constructor; for a `constexpr` variable that default constructor must initialize every member |
+| Iterators | Plain pointers, so `values.erase(0)` compiles (and is an error) where a `std::vector` with class iterators rejects it |
+| Global containers | Take their full size in RAM, and in flash too if they are initialized with elements at compile time |
 | Class template argument deduction | Not available, the capacity cannot be deduced |
 | `static_vector<bool, N>` | An ordinary container of `bool`, not a bit set |
-| Violated preconditions | Caught by `assert`, for example `values[values.size()]` |
+| Violated preconditions | Bad indices and positions are caught by `assert`, for example `values[values.size()]` or `values.erase(values.end())` |
 
 The range members (`append_range`, `insert_range`, `assign_range`) work in C++20 too. The `std::from_range` constructor needs a
 standard library that has the tag.
@@ -148,7 +165,7 @@ using maybe_static_vector = std::conditional_t<Capacity == use_dynamic_storage, 
 
 | Target | Compilers |
 | --- | --- |
-| Linux x86-64 | GCC 12 and newer, Clang 16 and newer, with libstdc++ and libc++ |
+| Linux x86-64 | GCC 12 and newer, Clang 16 and newer with libstdc++, Clang 18 and newer with libc++ |
 | Windows x64, ARM64 | MSVC; on x64 also clang-cl and MinGW-w64 |
 | macOS (Apple silicon) | Apple Clang |
 | FreeBSD | Clang, in the weekly run |

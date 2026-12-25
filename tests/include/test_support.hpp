@@ -89,6 +89,30 @@ private:
   bool at_end() const { return position == nullptr || *position == limit; }
 };
 
+// Forward iterator over an array of int that no expression may put next to a comma.
+class no_comma_iterator {
+  int const *position = nullptr;
+
+public:
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = int;
+  using difference_type = std::ptrdiff_t;
+  using pointer = int const *;
+  using reference = int const &;
+
+  no_comma_iterator() = default;
+  explicit no_comma_iterator(int const *start) : position(start) {}
+  int const &operator*() const { return *position; }
+  no_comma_iterator &operator++() {
+    ++position;
+    return *this;
+  }
+  no_comma_iterator operator++(int) { return no_comma_iterator(position++); }
+  friend bool operator==(no_comma_iterator const &lhs, no_comma_iterator const &rhs) = default;
+  template <typename T> friend void operator,(no_comma_iterator const &, T &&) = delete;
+  template <typename T> friend void operator,(T &&, no_comma_iterator const &) = delete;
+};
+
 } // namespace test_support
 
 #endif
