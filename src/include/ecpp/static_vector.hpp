@@ -35,6 +35,18 @@ using smallest_size = std::conditional_t<
     (Capacity <= UINT8_MAX), std::uint8_t,
     std::conditional_t<(Capacity <= UINT16_MAX), std::uint16_t, std::conditional_t<(Capacity <= UINT32_MAX), std::uint32_t, std::size_t>>>;
 
+#ifdef ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS
+template <typename> inline constexpr bool throwing_members = false;
+#else
+template <typename> inline constexpr bool throwing_members = true;
+#endif
+
+/**
+ * Satisfied unless ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS is defined. If it is not, use the try_ or unchecked_ members.
+ */
+template <typename T>
+concept throwing_members_enabled = throwing_members<T>;
+
 /**
  * An iterator that std::vector takes in its iterator-pair functions.
  */
@@ -213,6 +225,8 @@ public:
  * - In constant expressions, a T with a trivial destructor needs a constexpr default constructor or, up to a capacity of 256, a trivial
  *   copy constructor. Each append to an empty container then initializes all of the storage.
  * - In builds without exceptions, errors call std::abort().
+ * - With the macro ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS, the members that check the capacity or an index do not exist: at, reserve,
+ *   resize, and all that assign, insert or append, except for the try_ and unchecked_ ones. Constructors and operator= remain.
  *
  * The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26).
  * Bad indices and positions are caught by assert, so only in builds without NDEBUG.
@@ -346,7 +360,8 @@ public:
    *
    * @throws std::length_error if count > capacity()
    */
-  constexpr void assign(size_type count, const_reference value);
+  constexpr void assign(size_type count, const_reference value)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Replaces the elements with the elements of [first, last).
@@ -356,7 +371,9 @@ public:
    *
    * @throws std::length_error if the range has more than capacity() elements. A single-pass range leaves the container empty then.
    */
-  template <static_vector_detail::legacy_input_iterator InputIt> constexpr void assign(InputIt first, InputIt last);
+  template <static_vector_detail::legacy_input_iterator InputIt>
+  constexpr void assign(InputIt first, InputIt last)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Replaces the elements with the elements of an initializer list.
@@ -365,7 +382,8 @@ public:
    *
    * @throws std::length_error if the list has more than capacity() elements
    */
-  constexpr void assign(std::initializer_list<value_type> values);
+  constexpr void assign(std::initializer_list<value_type> values)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Replaces the elements with the elements of a range.
@@ -374,7 +392,9 @@ public:
    *
    * @throws std::length_error if the range has more than capacity() elements. A single-pass range leaves the container empty then.
    */
-  template <static_vector_detail::compatible_range<T> Range> constexpr void assign_range(Range &&range);
+  template <static_vector_detail::compatible_range<T> Range>
+  constexpr void assign_range(Range &&range)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Returns the element at an index, with bounds checking.
@@ -385,10 +405,12 @@ public:
    *
    * @throws std::out_of_range if index >= size()
    */
-  [[nodiscard]] constexpr reference at(size_type index);
+  [[nodiscard]] constexpr reference at(size_type index)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /** @copydoc at(size_type) */
-  [[nodiscard]] constexpr const_reference at(size_type index) const;
+  [[nodiscard]] constexpr const_reference at(size_type index) const
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Returns the element at an index.
@@ -525,7 +547,8 @@ public:
    *
    * @throws std::length_error if new_capacity > capacity()
    */
-  static constexpr void reserve(size_type new_capacity);
+  static constexpr void reserve(size_type new_capacity)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Does nothing, the capacity never changes.
@@ -547,7 +570,8 @@ public:
    *
    * @throws std::length_error if size() == capacity()
    */
-  constexpr iterator insert(const_iterator position, const_reference value);
+  constexpr iterator insert(const_iterator position, const_reference value)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Inserts a value by moving it.
@@ -559,7 +583,8 @@ public:
    *
    * @throws std::length_error if size() == capacity()
    */
-  constexpr iterator insert(const_iterator position, value_type &&value);
+  constexpr iterator insert(const_iterator position, value_type &&value)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Inserts copies of a value.
@@ -572,7 +597,8 @@ public:
    *
    * @throws std::length_error if size() + count > capacity()
    */
-  constexpr iterator insert(const_iterator position, size_type count, const_reference value);
+  constexpr iterator insert(const_iterator position, size_type count, const_reference value)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Inserts the elements of [first, last).
@@ -585,7 +611,9 @@ public:
    *
    * @throws std::length_error if the elements do not fit
    */
-  template <static_vector_detail::legacy_input_iterator InputIt> constexpr iterator insert(const_iterator position, InputIt first, InputIt last);
+  template <static_vector_detail::legacy_input_iterator InputIt>
+  constexpr iterator insert(const_iterator position, InputIt first, InputIt last)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Inserts the elements of an initializer list.
@@ -597,7 +625,8 @@ public:
    *
    * @throws std::length_error if the elements do not fit
    */
-  constexpr iterator insert(const_iterator position, std::initializer_list<value_type> values);
+  constexpr iterator insert(const_iterator position, std::initializer_list<value_type> values)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Inserts the elements of a range.
@@ -609,7 +638,9 @@ public:
    *
    * @throws std::length_error if the elements do not fit
    */
-  template <static_vector_detail::compatible_range<T> Range> constexpr iterator insert_range(const_iterator position, Range &&range);
+  template <static_vector_detail::compatible_range<T> Range>
+  constexpr iterator insert_range(const_iterator position, Range &&range)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Inserts an element constructed from arguments.
@@ -621,7 +652,9 @@ public:
    *
    * @throws std::length_error if size() == capacity()
    */
-  template <typename... Args> constexpr iterator emplace(const_iterator position, Args &&...args);
+  template <typename... Args>
+  constexpr iterator emplace(const_iterator position, Args &&...args)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Removes an element.
@@ -651,7 +684,8 @@ public:
    *
    * @throws std::length_error if size() == capacity()
    */
-  constexpr void push_back(const_reference value);
+  constexpr void push_back(const_reference value)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Appends a value by moving it.
@@ -660,7 +694,8 @@ public:
    *
    * @throws std::length_error if size() == capacity()
    */
-  constexpr void push_back(value_type &&value);
+  constexpr void push_back(value_type &&value)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Appends an element constructed from arguments.
@@ -671,7 +706,9 @@ public:
    *
    * @throws std::length_error if size() == capacity()
    */
-  template <typename... Args> constexpr reference emplace_back(Args &&...args);
+  template <typename... Args>
+  constexpr reference emplace_back(Args &&...args)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Appends the elements of a range.
@@ -680,7 +717,9 @@ public:
    *
    * @throws std::length_error if the elements do not fit
    */
-  template <static_vector_detail::compatible_range<T> Range> constexpr void append_range(Range &&range);
+  template <static_vector_detail::compatible_range<T> Range>
+  constexpr void append_range(Range &&range)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Appends a copy of a value if there is space.
@@ -756,7 +795,8 @@ public:
    *
    * @throws std::length_error if count > capacity()
    */
-  constexpr void resize(size_type count);
+  constexpr void resize(size_type count)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Changes the number of elements. New elements are copies of a value.
@@ -766,7 +806,8 @@ public:
    *
    * @throws std::length_error if count > capacity()
    */
-  constexpr void resize(size_type count, const_reference value);
+  constexpr void resize(size_type count, const_reference value)
+    requires static_vector_detail::throwing_members_enabled<T>;
 
   /**
    * Exchanges the elements with another container, element by element.
@@ -1233,11 +1274,16 @@ constexpr auto static_vector<T, Capacity>::operator=(static_vector &&other) noex
 
 template <typename T, std::size_t Capacity>
 constexpr auto static_vector<T, Capacity>::operator=(std::initializer_list<value_type> values) -> static_vector & {
-  assign(values);
+  checked_length(std::distance(values.begin(), values.end()));
+  clear();
+  append_counted(values.begin(), values.size());
   return *this;
 }
 
-template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::assign(size_type count, const_reference value) {
+template <typename T, std::size_t Capacity>
+constexpr void static_vector<T, Capacity>::assign(size_type count, const_reference value)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   reserve(count);
   std::fill(begin(), begin() + (std::min)(size(), count), value); // parentheses: windows.h defines min as a macro
   resize(count, value);
@@ -1245,7 +1291,9 @@ template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capa
 
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::legacy_input_iterator InputIt>
-constexpr void static_vector<T, Capacity>::assign(InputIt first, InputIt last) {
+constexpr void static_vector<T, Capacity>::assign(InputIt first, InputIt last)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   if constexpr(static_vector_detail::multi_pass_iterator<InputIt>) {
     checked_length(std::distance(first, last));
   }
@@ -1253,13 +1301,18 @@ constexpr void static_vector<T, Capacity>::assign(InputIt first, InputIt last) {
   append_iterators(std::move(first), std::move(last));
 }
 
-template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::assign(std::initializer_list<value_type> values) {
-  assign(values.begin(), values.end());
+template <typename T, std::size_t Capacity>
+constexpr void static_vector<T, Capacity>::assign(std::initializer_list<value_type> values)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
+  *this = values;
 }
 
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::compatible_range<T> Range>
-constexpr void static_vector<T, Capacity>::assign_range(Range &&range) {
+constexpr void static_vector<T, Capacity>::assign_range(Range &&range)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   if constexpr(std::ranges::sized_range<Range> || std::ranges::forward_range<Range>) {
     checked_length(std::ranges::distance(range));
   }
@@ -1267,14 +1320,20 @@ constexpr void static_vector<T, Capacity>::assign_range(Range &&range) {
   append_elements(range);
 }
 
-template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::at(size_type index) -> reference {
+template <typename T, std::size_t Capacity>
+constexpr auto static_vector<T, Capacity>::at(size_type index) -> reference
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   if(index >= elements.count) {
     static_vector_detail::throw_out_of_range();
   }
   return data()[index];
 }
 
-template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::at(size_type index) const -> const_reference {
+template <typename T, std::size_t Capacity>
+constexpr auto static_vector<T, Capacity>::at(size_type index) const -> const_reference
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   if(index >= elements.count) {
     static_vector_detail::throw_out_of_range();
   }
@@ -1359,7 +1418,10 @@ template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capa
 
 template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capacity>::capacity() noexcept -> size_type { return Capacity; }
 
-template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::reserve(size_type new_capacity) {
+template <typename T, std::size_t Capacity>
+constexpr void static_vector<T, Capacity>::reserve(size_type new_capacity)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   if(new_capacity > Capacity) {
     static_vector_detail::throw_length_error();
   }
@@ -1370,17 +1432,23 @@ template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capa
 template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::clear() noexcept { truncate(0); }
 
 template <typename T, std::size_t Capacity>
-constexpr auto static_vector<T, Capacity>::insert(const_iterator position, const_reference value) -> iterator {
+constexpr auto static_vector<T, Capacity>::insert(const_iterator position, const_reference value) -> iterator
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   return emplace(position, value);
 }
 
 template <typename T, std::size_t Capacity>
-constexpr auto static_vector<T, Capacity>::insert(const_iterator position, value_type &&value) -> iterator {
+constexpr auto static_vector<T, Capacity>::insert(const_iterator position, value_type &&value) -> iterator
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   return emplace(position, std::move(value));
 }
 
 template <typename T, std::size_t Capacity>
-constexpr auto static_vector<T, Capacity>::insert(const_iterator position, size_type count, const_reference value) -> iterator {
+constexpr auto static_vector<T, Capacity>::insert(const_iterator position, size_type count, const_reference value) -> iterator
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   auto const index = index_of(position);
   auto const old_size = elements.count;
   append_copies(count, value);
@@ -1389,7 +1457,9 @@ constexpr auto static_vector<T, Capacity>::insert(const_iterator position, size_
 
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::legacy_input_iterator InputIt>
-constexpr auto static_vector<T, Capacity>::insert(const_iterator position, InputIt first, InputIt last) -> iterator {
+constexpr auto static_vector<T, Capacity>::insert(const_iterator position, InputIt first, InputIt last) -> iterator
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   auto const index = index_of(position);
   auto const old_size = elements.count;
   append_iterators(std::move(first), std::move(last));
@@ -1397,13 +1467,17 @@ constexpr auto static_vector<T, Capacity>::insert(const_iterator position, Input
 }
 
 template <typename T, std::size_t Capacity>
-constexpr auto static_vector<T, Capacity>::insert(const_iterator position, std::initializer_list<value_type> values) -> iterator {
+constexpr auto static_vector<T, Capacity>::insert(const_iterator position, std::initializer_list<value_type> values) -> iterator
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   return insert(position, values.begin(), values.end());
 }
 
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::compatible_range<T> Range>
-constexpr auto static_vector<T, Capacity>::insert_range(const_iterator position, Range &&range) -> iterator {
+constexpr auto static_vector<T, Capacity>::insert_range(const_iterator position, Range &&range) -> iterator
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   auto const index = index_of(position);
   auto const old_size = elements.count;
   append_elements(range);
@@ -1412,7 +1486,9 @@ constexpr auto static_vector<T, Capacity>::insert_range(const_iterator position,
 
 template <typename T, std::size_t Capacity>
 template <typename... Args>
-constexpr auto static_vector<T, Capacity>::emplace(const_iterator position, Args &&...args) -> iterator {
+constexpr auto static_vector<T, Capacity>::emplace(const_iterator position, Args &&...args) -> iterator
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   auto const index = index_of(position);
   auto *const last = std::addressof(emplace_back(std::forward<Args>(args)...));
   auto *const target = begin() + index;
@@ -1444,22 +1520,34 @@ template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capa
   return target;
 }
 
-template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::push_back(const_reference value) { emplace_back(value); }
+template <typename T, std::size_t Capacity>
+constexpr void static_vector<T, Capacity>::push_back(const_reference value)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
+  emplace_back(value);
+}
 
-template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::push_back(value_type &&value) {
+template <typename T, std::size_t Capacity>
+constexpr void static_vector<T, Capacity>::push_back(value_type &&value)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   emplace_back(std::move(value));
 }
 
 template <typename T, std::size_t Capacity>
 template <typename... Args>
-constexpr auto static_vector<T, Capacity>::emplace_back(Args &&...args) -> reference {
+constexpr auto static_vector<T, Capacity>::emplace_back(Args &&...args) -> reference
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   require_space(1);
   return unchecked_emplace_back(std::forward<Args>(args)...);
 }
 
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::compatible_range<T> Range>
-constexpr void static_vector<T, Capacity>::append_range(Range &&range) {
+constexpr void static_vector<T, Capacity>::append_range(Range &&range)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   append_elements(range);
 }
 
@@ -1495,7 +1583,10 @@ template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capa
   truncate(elements.count - 1);
 }
 
-template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::resize(size_type count) {
+template <typename T, std::size_t Capacity>
+constexpr void static_vector<T, Capacity>::resize(size_type count)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   if(count < elements.count) {
     truncate(count);
   } else {
@@ -1503,7 +1594,10 @@ template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capa
   }
 }
 
-template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::resize(size_type count, const_reference value) {
+template <typename T, std::size_t Capacity>
+constexpr void static_vector<T, Capacity>::resize(size_type count, const_reference value)
+  requires static_vector_detail::throwing_members_enabled<T>
+{
   if(count < elements.count) {
     truncate(count);
   } else {

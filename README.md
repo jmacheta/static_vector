@@ -133,6 +133,11 @@ The `try_` and `unchecked_` functions are those of `std::inplace_vector` of C++2
 `std::vector`. The `try_` functions return `ecpp::optional_reference<T>`: that is `std::optional<T &>` where the standard library has
 it, and a small class with the main part of its interface everywhere else.
 
+To turn calls that may exceed the capacity into compile errors, define `ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS`, or set the CMake
+option `STATIC_VECTOR_NO_THROWING_MEMBERS`. It removes `push_back`, `emplace_back`, `append_range`, `insert`, `insert_range`,
+`emplace`, `assign`, `assign_range`, `resize`, `reserve` and `at`. What remains can still fail in one place: constructors and
+`values = {1, 2, 3}` with more elements than the capacity.
+
 Compile all files of a program either with exceptions or without them. The linker keeps one copy of each function, so in a mixed
 program an error may call `std::abort()` even in a file that expects an exception.
 

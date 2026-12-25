@@ -8,7 +8,8 @@ How to work on this repository. [README.md](README.md) describes the library its
 | --- | --- |
 | `src/include/ecpp/static_vector.hpp` | The library: documented declarations first, details and definitions after them |
 | `tests/unit_tests/` | Google Test. The files in `shared_tests` run on `static_vector` and, as `std_vector_ut`, on `std::vector` |
-| `tests/compile_time_tests.cpp` | Tests by `static_assert`, the only ones that bare-metal builds have |
+| `tests/compile_time_tests.cpp` | Tests by `static_assert`, which bare-metal builds have too |
+| `tests/no_throwing_members_tests.cpp` | The same, with `ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS` |
 | `tests/fuzz/` | Differential fuzz target (`static_vector` against `std::vector`), and a driver that runs it in `ctest` and prints findings |
 | `tests/install/` | Installs the package and builds a consumer with `find_package` |
 | `cmake/*_presets.json` | Shared presets, and those for QEMU, bare metal and Wine |
