@@ -34,7 +34,6 @@ words:
  - asan
  - autobrief
  - buildroot
- - consteval
  - constexpr
  - constinit
  - cplusplus
@@ -45,6 +44,7 @@ words:
  - eabi
  - ecpp
  - endforeach
+ - endfunction
  - fpass
  - fsanitize
  - fstack
@@ -64,7 +64,6 @@ words:
  - mainpage
  - mcpu
  - mdfile
- - microcontrollers
  - mspdbsrv
  - msvc
  - mthumb

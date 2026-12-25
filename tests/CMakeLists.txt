@@ -12,6 +12,7 @@ target_compile_definitions(static_vector_no_throwing_members_tests PRIVATE ECPP_
 
 if (NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   add_subdirectory(unit_tests)
+  add_subdirectory(compile_fail)
   add_subdirectory(fuzz)
   if (STATIC_VECTOR_INSTALL)
     add_subdirectory(install)

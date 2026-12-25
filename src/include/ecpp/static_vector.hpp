@@ -143,12 +143,12 @@ public:
    *
    * @param target the object
    */
-  constexpr explicit optional_reference(std::in_place_t /*tag*/, T &target) noexcept : object(std::addressof(target)) {}
+  constexpr explicit optional_reference(std::in_place_t /*tag*/, std::type_identity_t<T> &target) noexcept : object(std::addressof(target)) {}
 
   /**
    * Rejects temporary objects.
    */
-  optional_reference(std::in_place_t /*tag*/, T const && /*target*/) = delete;
+  optional_reference(std::in_place_t /*tag*/, std::type_identity_t<T> const && /*target*/) = delete;
 
   /**
    * Checks whether there is an object.
@@ -1512,6 +1512,12 @@ template <typename T, std::size_t Capacity> constexpr auto static_vector<T, Capa
   assert(first <= last);
   auto *const target = begin() + index_of(first);
   if constexpr(Capacity != 0) {
+    // The type of the counter allows more than the capacity, and GCC would warn about such sizes.
+#if defined(__GNUC__) && !defined(__clang__)
+    if(elements.count > Capacity) {
+      __builtin_unreachable();
+    }
+#endif
     if(first != last) {
       auto *const new_end = std::move(begin() + index_of(last), end(), target);
       truncate(static_cast<size_type>(new_end - begin()));
@@ -1606,17 +1612,26 @@ constexpr void static_vector<T, Capacity>::resize(size_type count, const_referen
 }
 
 template <typename T, std::size_t Capacity>
+// NOLINTNEXTLINE(misc-no-recursion): ends after one step
 constexpr void static_vector<T, Capacity>::swap(static_vector &other) noexcept(Capacity == 0 || (std::is_nothrow_swappable_v<T> &&
                                                                                                  std::is_nothrow_move_constructible_v<T>)) {
   if(this == std::addressof(other)) {
     return;
   }
-  auto &shorter = elements.count < other.elements.count ? *this : other;
-  auto &longer = elements.count < other.elements.count ? other : *this;
-  auto const common = shorter.elements.count;
-  std::swap_ranges(shorter.begin(), shorter.end(), longer.begin());
-  shorter.append_counted(std::make_move_iterator(longer.begin() + common), longer.elements.count - common);
-  longer.truncate(common);
+  if(elements.count > other.elements.count) {
+    other.swap(*this);
+    return;
+  }
+  size_type const common = elements.count;
+  size_type const total = other.elements.count;
+#if defined(__GNUC__) && !defined(__clang__)
+  if(total > Capacity) {
+    __builtin_unreachable();
+  }
+#endif
+  std::swap_ranges(begin(), begin() + common, other.begin());
+  append_counted(std::make_move_iterator(other.begin() + common), total - common);
+  other.truncate(common);
 }
 
 template <typename T, std::size_t Capacity>

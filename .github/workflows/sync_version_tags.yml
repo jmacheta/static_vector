@@ -3,7 +3,7 @@ name: Sync version tags
 # Moves the major and minor tags (v1, v1.0) to the newest release, so `@v1` follows the latest compatible version.
 on:
   release:
-    types: [published]
+    types: [released] # not prereleases, until they become releases
   workflow_dispatch:
     inputs:
       tag:
@@ -21,7 +21,6 @@ permissions:
 jobs:
   sync_version_tags:
     name: Sync version tags
-    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

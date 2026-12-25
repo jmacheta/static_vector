@@ -258,6 +258,17 @@ static_assert(!std::is_nothrow_swappable_v<static_vector<throwing_move, 3>>);
 static_assert(!std::is_nothrow_move_assignable_v<static_vector<throwing_move, 3>>);
 static_assert(std::is_nothrow_move_constructible_v<static_vector<throwing_move, 0>>);
 
+// Errors end the constant evaluation, so they are errors of the compiler.
+template <auto Function>
+concept constant = requires { typename std::bool_constant<(Function(), true)>; };
+
+static_assert(constant<[] { static_vector<int, 2>{1}.push_back(2); }>);
+static_assert(!constant<[] { static_vector<int, 2>{1, 2}.push_back(3); }>);
+static_assert(!constant<[] { static_vector<resource, 2>{1, 2}.push_back(3); }>);
+static_assert(!constant<[] { static_vector<int, 2>{1, 2}.resize(3); }>);
+static_assert(!constant<[] { static_vector<int, 2>{1, 2, 3}.clear(); }>);
+static_assert(!constant<[] { static_cast<void>(static_vector<int, 2>{1}.at(1)); }>);
+
 static_assert(!std::is_convertible_v<std::size_t, static_vector<int, 3>>, "the size constructor is explicit");
 static_assert(!std::is_constructible_v<static_vector<int, 3>, void *, void *>, "only iterators form a range");
 
@@ -308,6 +319,48 @@ constexpr bool assignment_changes_the_target_only() {
 static_assert(assignment_changes_the_target_only());
 
 } // namespace
+
+// Optimized GCC builds used to warn here that the elements do not fit.
+template <typename Vector> void use(Vector &values);
+
+template <typename T, std::size_t Capacity> struct no_warnings {
+  using vector = static_vector<T, Capacity>;
+
+  static void erase_value(T value) {
+    vector values(Capacity, T(1));
+    values[Capacity - 1] = value;
+    erase(values, value);
+    use(values);
+  }
+
+  static void swap_with_empty(vector &other) {
+    vector values;
+    values.swap(other);
+    use(values);
+  }
+
+  static void swap_unknown() {
+    vector lhs;
+    use(lhs);
+    vector rhs;
+    use(rhs);
+    lhs.swap(rhs);
+    use(lhs);
+  }
+
+  static void append_and_erase(T value) {
+    vector values(1, value);
+    if(!values.try_push_back(value)) {
+      use(values);
+    }
+    values.erase(values.begin(), values.end());
+  }
+};
+template struct no_warnings<unsigned char, 1>;
+template struct no_warnings<unsigned char, 8>;
+template struct no_warnings<unsigned char, 100>;
+template struct no_warnings<int, 1>;
+template struct no_warnings<int, 8>;
 
 // Compiles every member, used or not.
 template class ecpp::static_vector<int, 3>;

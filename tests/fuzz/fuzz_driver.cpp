@@ -1,5 +1,5 @@
-// Runs the fuzz target without libFuzzer. Without arguments: on random inputs that are the same in every run. With files that
-// libFuzzer stored: on their contents, printing every operation, so that a finding can be rewritten as a unit test.
+// Runs the fuzz target without libFuzzer, on random inputs that are the same in every run.
+// If given files that libFuzzer stored, runs on them and prints every operation, to rewrite a finding as a unit test.
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>

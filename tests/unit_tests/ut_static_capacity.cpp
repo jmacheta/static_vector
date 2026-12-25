@@ -151,7 +151,8 @@ TEST(static_capacity, zero) {
 // GCC used to warn about null pointers here, in optimized builds.
 TEST(static_capacity, zero_of_a_trivial_type) {
   ecpp::static_vector<int, 0> values;
-  EXPECT_EQ(values.erase(values.begin(), values.end()), values.end());
+  auto *const after = values.erase(values.begin(), values.end());
+  EXPECT_EQ(after, values.end());
   EXPECT_LENGTH_ERROR(values.insert(values.begin(), 1));
   EXPECT_LENGTH_ERROR(values.insert(values.begin(), 2, 1));
   EXPECT_TRUE(values.empty());

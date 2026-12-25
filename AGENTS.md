@@ -10,6 +10,7 @@ How to work on this repository. [README.md](README.md) describes the library its
 | `tests/unit_tests/` | Google Test. The files in `shared_tests` run on `static_vector` and, as `std_vector_ut`, on `std::vector` |
 | `tests/compile_time_tests.cpp` | Tests by `static_assert`, which bare-metal builds have too |
 | `tests/no_throwing_members_tests.cpp` | The same, with `ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS` |
+| `tests/compile_fail/` | Files that must fail to compile, each with the expected error |
 | `tests/fuzz/` | Differential fuzz target (`static_vector` against `std::vector`), and a driver that runs it in `ctest` and prints findings |
 | `tests/install/` | Installs the package and builds a consumer with `find_package` |
 | `cmake/*_presets.json` | Shared presets, and those for QEMU, bare metal and Wine |
