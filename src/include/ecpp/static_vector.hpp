@@ -15,40 +15,60 @@
 #include <type_traits>
 #include <utility>
 
-/// Namespace of the ecpp libraries.
+/**
+ * Namespace of the ecpp libraries.
+ */
 namespace ecpp {
 
-/// Implementation details of static_vector, not part of its API.
+/**
+ * Implementation details of static_vector, not part of its API.
+ */
 namespace static_vector_detail {
 
 template <typename T, std::size_t Capacity> class storage;
 
-/// An iterator that std::vector takes in its iterator-pair functions.
+/**
+ * An iterator that std::vector takes in its iterator-pair functions.
+ */
 template <typename It>
 concept legacy_input_iterator = requires { typename std::iterator_traits<It>::iterator_category; } &&
                                 std::convertible_to<typename std::iterator_traits<It>::iterator_category, std::input_iterator_tag>;
 
-/// A range whose elements convert to T.
+/**
+ * A range whose elements convert to T.
+ */
 template <typename Range, typename T>
 concept compatible_range = std::ranges::input_range<Range> && std::convertible_to<std::ranges::range_reference_t<Range>, T>;
 
-/// A type that the relational operators of std::vector accept: it has operator<=> or at least operator<.
+/**
+ * A type that the relational operators of std::vector accept: it has operator<=> or at least operator<.
+ */
 template <typename T>
 concept ordered = std::three_way_comparable<T> || requires(T const &value) {
   { value < value } -> std::convertible_to<bool>;
 };
 
-/// A type that `{}` initializes in constant expressions. Only function bodies may ask: inside a class that encloses T the answer can be
-/// wrong or an error.
+/**
+ * Fails to be a constant expression if initializing a T from `{}` is not one.
+ *
+ * @return true
+ */
 template <typename T> constexpr bool initializes_from_braces() {
   [[maybe_unused]] T const sample[1]{};
   return true;
 }
+
+/**
+ * A type that `{}` initializes in constant expressions. Only function bodies may ask: inside a class that encloses T the answer can be
+ * wrong or an error.
+ */
 template <typename T>
 concept constexpr_default_constructible =
     requires(void (&function)(T)) { function({}); } && requires { typename std::bool_constant<initializes_from_braces<T>()>; };
 
-/// The same for `T()`, which types with an explicit default constructor need.
+/**
+ * The same for `T()`, which types with an explicit default constructor need.
+ */
 template <typename T>
 concept constexpr_explicitly_default_constructible = requires { typename std::bool_constant<(static_cast<void>(T()), true)>; };
 
@@ -57,24 +77,26 @@ concept constexpr_explicitly_default_constructible = requires { typename std::bo
 
 } // namespace static_vector_detail
 
-/// Container with the interface of std::vector that keeps up to Capacity elements inside the object and never allocates memory at run time.
-///
-/// Every member function of std::vector that is not listed below behaves as described in the C++ standard, with these differences:
-/// - capacity() is always Capacity. An operation that would exceed it throws std::length_error and leaves the elements unchanged,
-///   except for assign() and assign_range() from a single-pass range, which leave the container empty.
-/// - Moving and swapping work element by element, so they take linear time and invalidate iterators, pointers and references.
-/// - There is no allocator, and T must be a complete type.
-/// - Inserting several elements needs a swappable T.
-/// - In constant expressions, a T with a trivial destructor needs a constexpr default constructor or, up to a capacity of 256, a trivial
-///   copy constructor. Each append to an empty container then initializes all of the storage.
-/// - In builds without exceptions, errors call std::abort().
-///
-/// The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26), but
-/// the try_ members return a pointer instead of an optional reference.
-/// Violated preconditions are caught by assert, so only in builds without NDEBUG.
-///
-/// @tparam T type of the elements
-/// @tparam Capacity largest number of elements, may be 0
+/**
+ * Container with the interface of std::vector that keeps up to Capacity elements inside the object and never allocates memory at run time.
+ *
+ * Every member function of std::vector that is not listed below behaves as described in the C++ standard, with these differences:
+ * - capacity() is always Capacity. An operation that would exceed it throws std::length_error and leaves the elements unchanged,
+ *   except for assign() and assign_range() from a single-pass range, which leave the container empty.
+ * - Moving and swapping work element by element, so they take linear time and invalidate iterators, pointers and references.
+ * - There is no allocator, and T must be a complete type.
+ * - Inserting several elements needs a swappable T.
+ * - In constant expressions, a T with a trivial destructor needs a constexpr default constructor or, up to a capacity of 256, a trivial
+ *   copy constructor. Each append to an empty container then initializes all of the storage.
+ * - In builds without exceptions, errors call std::abort().
+ *
+ * The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26), but
+ * the try_ members return a pointer instead of an optional reference.
+ * Violated preconditions are caught by assert, so only in builds without NDEBUG.
+ *
+ * @tparam T type of the elements
+ * @tparam Capacity largest number of elements, may be 0
+ */
 template <typename T, std::size_t Capacity> class static_vector {
   static_assert(std::is_object_v<T> && std::same_as<T, std::remove_cv_t<T>>, "static_vector requires a non-const, non-volatile object type");
 
@@ -91,406 +113,662 @@ public:
   using reverse_iterator = std::reverse_iterator<iterator>;             ///< Reverse iterator
   using const_reverse_iterator = std::reverse_iterator<const_iterator>; ///< Reverse iterator over const elements
 
-  /// Constructs an empty container.
+  /**
+   * Constructs an empty container.
+   */
   constexpr static_vector() noexcept;
 
-  /// Constructs the container with value-initialized elements.
-  /// @param[in] count number of elements
-  /// @throws std::length_error if count > capacity()
+  /**
+   * Constructs the container with value-initialized elements.
+   *
+   * @param count number of elements
+   *
+   * @throws std::length_error if count > capacity()
+   */
   constexpr explicit static_vector(size_type count);
 
-  /// Constructs the container with copies of a value.
-  /// @param[in] count number of elements
-  /// @param[in] value value to copy
-  /// @throws std::length_error if count > capacity()
+  /**
+   * Constructs the container with copies of a value.
+   *
+   * @param count number of elements
+   * @param value value to copy
+   *
+   * @throws std::length_error if count > capacity()
+   */
   constexpr static_vector(size_type count, const_reference value);
 
-  /// Constructs the container with the elements of [first, last).
-  /// @param[in] first start of the range
-  /// @param[in] last end of the range
-  /// @throws std::length_error if the range has more than capacity() elements
+  /**
+   * Constructs the container with the elements of [first, last).
+   *
+   * @param first start of the range
+   * @param last end of the range
+   *
+   * @throws std::length_error if the range has more than capacity() elements
+   */
   template <static_vector_detail::legacy_input_iterator InputIt> constexpr static_vector(InputIt first, InputIt last);
 
 #if defined(__cpp_lib_containers_ranges) || defined(__cpp_lib_ranges_to_container)
-  /// Constructs the container with the elements of a range. Available when the standard library has std::from_range (C++23).
-  /// @param[in] range source of the elements
-  /// @throws std::length_error if the range has more than capacity() elements
+  /**
+   * Constructs the container with the elements of a range. Available when the standard library has std::from_range (C++23).
+   *
+   * @param range source of the elements
+   *
+   * @throws std::length_error if the range has more than capacity() elements
+   */
   template <static_vector_detail::compatible_range<T> Range> constexpr static_vector(std::from_range_t /*tag*/, Range &&range);
 #endif
 
-  /// Constructs the container with the elements of an initializer list.
-  /// @param[in] values source of the elements
-  /// @throws std::length_error if the list has more than capacity() elements
+  /**
+   * Constructs the container with the elements of an initializer list.
+   *
+   * @param values source of the elements
+   *
+   * @throws std::length_error if the list has more than capacity() elements
+   */
   constexpr static_vector(std::initializer_list<value_type> values);
 
-  /// Constructs the container with copies of the elements of another one.
-  /// @param[in] other source of the elements
+  /**
+   * Constructs the container with copies of the elements of another one.
+   *
+   * @param other source of the elements
+   */
   constexpr static_vector(static_vector const &other);
 
-  /// Constructs the container by moving the elements of another one, which is empty afterwards.
-  /// @param[in,out] other source of the elements
+  /**
+   * Constructs the container by moving the elements of another one, which is empty afterwards.
+   *
+   * @param[in,out] other source of the elements
+   */
   constexpr static_vector(static_vector &&other) noexcept(Capacity == 0 || std::is_nothrow_move_constructible_v<T>);
 
-  /// Destroys the elements. Trivial if Capacity is 0 or the destructor of T is trivial.
+  /**
+   * Destroys the elements. Trivial if Capacity is 0 or the destructor of T is trivial.
+   */
   constexpr ~static_vector() = default;
 
-  /// Replaces the elements with copies of the elements of another container.
-  /// @param[in] other source of the elements
-  /// @return *this
+  /**
+   * Replaces the elements with copies of the elements of another container.
+   *
+   * @param other source of the elements
+   *
+   * @return *this
+   */
   constexpr static_vector &operator=(static_vector const &other);
 
-  /// Replaces the elements by moving the elements of another container, which is empty afterwards.
-  /// @param[in,out] other source of the elements
-  /// @return *this
+  /**
+   * Replaces the elements by moving the elements of another container, which is empty afterwards.
+   *
+   * @param[in,out] other source of the elements
+   *
+   * @return *this
+   */
   constexpr static_vector &operator=(static_vector &&other) noexcept(Capacity == 0 || std::is_nothrow_move_constructible_v<T>);
 
-  /// Replaces the elements with the elements of an initializer list.
-  /// @param[in] values source of the elements
-  /// @return *this
-  /// @throws std::length_error if the list has more than capacity() elements
+  /**
+   * Replaces the elements with the elements of an initializer list.
+   *
+   * @param values source of the elements
+   *
+   * @return *this
+   *
+   * @throws std::length_error if the list has more than capacity() elements
+   */
   constexpr static_vector &operator=(std::initializer_list<value_type> values);
 
-  /// Replaces the elements with copies of a value.
-  /// @param[in] count new number of elements
-  /// @param[in] value value to copy, may be an element of this container
-  /// @throws std::length_error if count > capacity()
+  /**
+   * Replaces the elements with copies of a value.
+   *
+   * @param count new number of elements
+   * @param value value to copy, may be an element of this container
+   *
+   * @throws std::length_error if count > capacity()
+   */
   constexpr void assign(size_type count, const_reference value);
 
-  /// Replaces the elements with the elements of [first, last).
-  /// @param[in] first start of the range, not an iterator into this container
-  /// @param[in] last end of the range, not an iterator into this container
-  /// @throws std::length_error if the range has more than capacity() elements. A single-pass range leaves the container empty then.
+  /**
+   * Replaces the elements with the elements of [first, last).
+   *
+   * @param first start of the range, not an iterator into this container
+   * @param last end of the range, not an iterator into this container
+   *
+   * @throws std::length_error if the range has more than capacity() elements. A single-pass range leaves the container empty then.
+   */
   template <static_vector_detail::legacy_input_iterator InputIt> constexpr void assign(InputIt first, InputIt last);
 
-  /// Replaces the elements with the elements of an initializer list.
-  /// @param[in] values source of the elements
-  /// @throws std::length_error if the list has more than capacity() elements
+  /**
+   * Replaces the elements with the elements of an initializer list.
+   *
+   * @param values source of the elements
+   *
+   * @throws std::length_error if the list has more than capacity() elements
+   */
   constexpr void assign(std::initializer_list<value_type> values);
 
-  /// Replaces the elements with the elements of a range.
-  /// @param[in] range source of the elements, does not overlap this container
-  /// @throws std::length_error if the range has more than capacity() elements. A single-pass range leaves the container empty then.
+  /**
+   * Replaces the elements with the elements of a range.
+   *
+   * @param range source of the elements, does not overlap this container
+   *
+   * @throws std::length_error if the range has more than capacity() elements. A single-pass range leaves the container empty then.
+   */
   template <static_vector_detail::compatible_range<T> Range> constexpr void assign_range(Range &&range);
 
-  /// Returns the element at an index, with bounds checking.
-  /// @param[in] index index of the element
-  /// @return Reference to the element
-  /// @throws std::out_of_range if index >= size()
+  /**
+   * Returns the element at an index, with bounds checking.
+   *
+   * @param index index of the element
+   *
+   * @return Reference to the element
+   *
+   * @throws std::out_of_range if index >= size()
+   */
   [[nodiscard]] constexpr reference at(size_type index);
 
-  /// @copydoc at(size_type)
+  /** @copydoc at(size_type) */
   [[nodiscard]] constexpr const_reference at(size_type index) const;
 
-  /// Returns the element at an index.
-  /// @param[in] index index of the element
-  /// @return Reference to the element
-  /// @pre index < size()
+  /**
+   * Returns the element at an index.
+   *
+   * @param index index of the element
+   *
+   * @return Reference to the element
+   *
+   * @pre index < size()
+   */
   [[nodiscard]] constexpr reference operator[](size_type index) noexcept;
 
-  /// @copydoc operator[](size_type)
+  /** @copydoc operator[](size_type) */
   [[nodiscard]] constexpr const_reference operator[](size_type index) const noexcept;
 
-  /// Returns the first element.
-  /// @return Reference to the element
-  /// @pre !empty()
+  /**
+   * Returns the first element.
+   *
+   * @return Reference to the element
+   *
+   * @pre !empty()
+   */
   [[nodiscard]] constexpr reference front() noexcept;
 
-  /// @copydoc front()
+  /** @copydoc front() */
   [[nodiscard]] constexpr const_reference front() const noexcept;
 
-  /// Returns the last element.
-  /// @return Reference to the element
-  /// @pre !empty()
+  /**
+   * Returns the last element.
+   *
+   * @return Reference to the element
+   *
+   * @pre !empty()
+   */
   [[nodiscard]] constexpr reference back() noexcept;
 
-  /// @copydoc back()
+  /** @copydoc back() */
   [[nodiscard]] constexpr const_reference back() const noexcept;
 
-  /// Returns a pointer to the elements.
-  /// @return Pointer such that [data(), data() + size()) is a valid range
+  /**
+   * Returns a pointer to the elements.
+   *
+   * @return Pointer such that [data(), data() + size()) is a valid range
+   */
   [[nodiscard]] constexpr pointer data() noexcept;
 
-  /// @copydoc data()
+  /** @copydoc data() */
   [[nodiscard]] constexpr const_pointer data() const noexcept;
 
-  /// Returns an iterator to the first element.
-  /// @return Iterator equal to end() if the container is empty
+  /**
+   * Returns an iterator to the first element.
+   *
+   * @return Iterator equal to end() if the container is empty
+   */
   [[nodiscard]] constexpr iterator begin() noexcept;
 
-  /// @copydoc begin()
+  /** @copydoc begin() */
   [[nodiscard]] constexpr const_iterator begin() const noexcept;
 
-  /// @copydoc begin()
+  /** @copydoc begin() */
   [[nodiscard]] constexpr const_iterator cbegin() const noexcept;
 
-  /// Returns an iterator past the last element.
-  /// @return Past-the-end iterator
+  /**
+   * Returns an iterator past the last element.
+   *
+   * @return Past-the-end iterator
+   */
   [[nodiscard]] constexpr iterator end() noexcept;
 
-  /// @copydoc end()
+  /** @copydoc end() */
   [[nodiscard]] constexpr const_iterator end() const noexcept;
 
-  /// @copydoc end()
+  /** @copydoc end() */
   [[nodiscard]] constexpr const_iterator cend() const noexcept;
 
-  /// Returns a reverse iterator to the last element.
-  /// @return Iterator equal to rend() if the container is empty
+  /**
+   * Returns a reverse iterator to the last element.
+   *
+   * @return Iterator equal to rend() if the container is empty
+   */
   [[nodiscard]] constexpr reverse_iterator rbegin() noexcept;
 
-  /// @copydoc rbegin()
+  /** @copydoc rbegin() */
   [[nodiscard]] constexpr const_reverse_iterator rbegin() const noexcept;
 
-  /// @copydoc rbegin()
+  /** @copydoc rbegin() */
   [[nodiscard]] constexpr const_reverse_iterator crbegin() const noexcept;
 
-  /// Returns a reverse iterator past the first element.
-  /// @return Past-the-end reverse iterator
+  /**
+   * Returns a reverse iterator past the first element.
+   *
+   * @return Past-the-end reverse iterator
+   */
   [[nodiscard]] constexpr reverse_iterator rend() noexcept;
 
-  /// @copydoc rend()
+  /** @copydoc rend() */
   [[nodiscard]] constexpr const_reverse_iterator rend() const noexcept;
 
-  /// @copydoc rend()
+  /** @copydoc rend() */
   [[nodiscard]] constexpr const_reverse_iterator crend() const noexcept;
 
-  /// Checks whether the container has no elements.
-  /// @return true if size() == 0
+  /**
+   * Checks whether the container has no elements.
+   *
+   * @return true if size() == 0
+   */
   [[nodiscard]] constexpr bool empty() const noexcept;
 
-  /// Returns the number of elements.
-  /// @return Number of elements
+  /**
+   * Returns the number of elements.
+   *
+   * @return Number of elements
+   */
   [[nodiscard]] constexpr size_type size() const noexcept;
 
-  /// Returns the largest possible number of elements.
-  /// @return Capacity
+  /**
+   * Returns the largest possible number of elements.
+   *
+   * @return Capacity
+   */
   [[nodiscard]] static constexpr size_type max_size() noexcept;
 
-  /// Returns the number of elements the container has space for.
-  /// @return Capacity
+  /**
+   * Returns the number of elements the container has space for.
+   *
+   * @return Capacity
+   */
   [[nodiscard]] static constexpr size_type capacity() noexcept;
 
-  /// Checks that a number of elements fits; the capacity never changes.
-  /// @param[in] new_capacity required number of elements
-  /// @throws std::length_error if new_capacity > capacity()
+  /**
+   * Checks that a number of elements fits; the capacity never changes.
+   *
+   * @param new_capacity required number of elements
+   *
+   * @throws std::length_error if new_capacity > capacity()
+   */
   static constexpr void reserve(size_type new_capacity);
 
-  /// Does nothing, the capacity never changes.
+  /**
+   * Does nothing, the capacity never changes.
+   */
   static constexpr void shrink_to_fit() noexcept;
 
-  /// Destroys all elements.
+  /**
+   * Destroys all elements.
+   */
   constexpr void clear() noexcept;
 
-  /// Inserts a copy of a value.
-  /// @param[in] position iterator to insert before
-  /// @param[in] value value to copy, may be an element of this container
-  /// @return Iterator to the new element
-  /// @throws std::length_error if size() == capacity()
+  /**
+   * Inserts a copy of a value.
+   *
+   * @param position iterator to insert before
+   * @param value value to copy, may be an element of this container
+   *
+   * @return Iterator to the new element
+   *
+   * @throws std::length_error if size() == capacity()
+   */
   constexpr iterator insert(const_iterator position, const_reference value);
 
-  /// Inserts a value by moving it.
-  /// @param[in] position iterator to insert before
-  /// @param[in] value value to move from
-  /// @return Iterator to the new element
-  /// @throws std::length_error if size() == capacity()
+  /**
+   * Inserts a value by moving it.
+   *
+   * @param position iterator to insert before
+   * @param value value to move from
+   *
+   * @return Iterator to the new element
+   *
+   * @throws std::length_error if size() == capacity()
+   */
   constexpr iterator insert(const_iterator position, value_type &&value);
 
-  /// Inserts copies of a value.
-  /// @param[in] position iterator to insert before
-  /// @param[in] count number of copies
-  /// @param[in] value value to copy, may be an element of this container
-  /// @return Iterator to the first new element, or position if count == 0
-  /// @throws std::length_error if size() + count > capacity()
+  /**
+   * Inserts copies of a value.
+   *
+   * @param position iterator to insert before
+   * @param count number of copies
+   * @param value value to copy, may be an element of this container
+   *
+   * @return Iterator to the first new element, or position if count == 0
+   *
+   * @throws std::length_error if size() + count > capacity()
+   */
   constexpr iterator insert(const_iterator position, size_type count, const_reference value);
 
-  /// Inserts the elements of [first, last).
-  /// @param[in] position iterator to insert before
-  /// @param[in] first start of the range, not an iterator into this container
-  /// @param[in] last end of the range, not an iterator into this container
-  /// @return Iterator to the first new element, or position if the range is empty
-  /// @throws std::length_error if the elements do not fit
+  /**
+   * Inserts the elements of [first, last).
+   *
+   * @param position iterator to insert before
+   * @param first start of the range, not an iterator into this container
+   * @param last end of the range, not an iterator into this container
+   *
+   * @return Iterator to the first new element, or position if the range is empty
+   *
+   * @throws std::length_error if the elements do not fit
+   */
   template <static_vector_detail::legacy_input_iterator InputIt> constexpr iterator insert(const_iterator position, InputIt first, InputIt last);
 
-  /// Inserts the elements of an initializer list.
-  /// @param[in] position iterator to insert before
-  /// @param[in] values source of the elements
-  /// @return Iterator to the first new element, or position if the list is empty
-  /// @throws std::length_error if the elements do not fit
+  /**
+   * Inserts the elements of an initializer list.
+   *
+   * @param position iterator to insert before
+   * @param values source of the elements
+   *
+   * @return Iterator to the first new element, or position if the list is empty
+   *
+   * @throws std::length_error if the elements do not fit
+   */
   constexpr iterator insert(const_iterator position, std::initializer_list<value_type> values);
 
-  /// Inserts the elements of a range.
-  /// @param[in] position iterator to insert before
-  /// @param[in] range source of the elements, does not overlap this container
-  /// @return Iterator to the first new element, or position if the range is empty
-  /// @throws std::length_error if the elements do not fit
+  /**
+   * Inserts the elements of a range.
+   *
+   * @param position iterator to insert before
+   * @param range source of the elements, does not overlap this container
+   *
+   * @return Iterator to the first new element, or position if the range is empty
+   *
+   * @throws std::length_error if the elements do not fit
+   */
   template <static_vector_detail::compatible_range<T> Range> constexpr iterator insert_range(const_iterator position, Range &&range);
 
-  /// Inserts an element constructed from arguments.
-  /// @param[in] position iterator to insert before
-  /// @param[in] args constructor arguments, may refer to elements of this container
-  /// @return Iterator to the new element
-  /// @throws std::length_error if size() == capacity()
+  /**
+   * Inserts an element constructed from arguments.
+   *
+   * @param position iterator to insert before
+   * @param args constructor arguments, may refer to elements of this container
+   *
+   * @return Iterator to the new element
+   *
+   * @throws std::length_error if size() == capacity()
+   */
   template <typename... Args> constexpr iterator emplace(const_iterator position, Args &&...args);
 
-  /// Removes an element.
-  /// @param[in] position iterator to the element
-  /// @return Iterator to the element that followed the removed one
-  /// @pre position != end()
+  /**
+   * Removes an element.
+   *
+   * @param position iterator to the element
+   *
+   * @return Iterator to the element that followed the removed one
+   *
+   * @pre position != end()
+   */
   constexpr iterator erase(const_iterator position);
 
-  /// Removes the elements of [first, last).
-  /// @param[in] first iterator to the first element to remove
-  /// @param[in] last iterator past the last element to remove
-  /// @return Iterator to the element that followed the removed ones
+  /**
+   * Removes the elements of [first, last).
+   *
+   * @param first iterator to the first element to remove
+   * @param last iterator past the last element to remove
+   *
+   * @return Iterator to the element that followed the removed ones
+   */
   constexpr iterator erase(const_iterator first, const_iterator last);
 
-  /// Appends a copy of a value.
-  /// @param[in] value value to copy, may be an element of this container
-  /// @throws std::length_error if size() == capacity()
+  /**
+   * Appends a copy of a value.
+   *
+   * @param value value to copy, may be an element of this container
+   *
+   * @throws std::length_error if size() == capacity()
+   */
   constexpr void push_back(const_reference value);
 
-  /// Appends a value by moving it.
-  /// @param[in] value value to move from
-  /// @throws std::length_error if size() == capacity()
+  /**
+   * Appends a value by moving it.
+   *
+   * @param value value to move from
+   *
+   * @throws std::length_error if size() == capacity()
+   */
   constexpr void push_back(value_type &&value);
 
-  /// Appends an element constructed from arguments.
-  /// @param[in] args constructor arguments, may refer to elements of this container
-  /// @return Reference to the new element
-  /// @throws std::length_error if size() == capacity()
+  /**
+   * Appends an element constructed from arguments.
+   *
+   * @param args constructor arguments, may refer to elements of this container
+   *
+   * @return Reference to the new element
+   *
+   * @throws std::length_error if size() == capacity()
+   */
   template <typename... Args> constexpr reference emplace_back(Args &&...args);
 
-  /// Appends the elements of a range.
-  /// @param[in] range source of the elements, does not overlap this container
-  /// @throws std::length_error if the elements do not fit
+  /**
+   * Appends the elements of a range.
+   *
+   * @param range source of the elements, does not overlap this container
+   *
+   * @throws std::length_error if the elements do not fit
+   */
   template <static_vector_detail::compatible_range<T> Range> constexpr void append_range(Range &&range);
 
-  /// Appends a copy of a value if there is space.
-  /// @param[in] value value to copy
-  /// @return Pointer to the new element, or nullptr if the container is full
+  /**
+   * Appends a copy of a value if there is space.
+   *
+   * @param value value to copy
+   *
+   * @return Pointer to the new element, or nullptr if the container is full
+   */
   [[nodiscard]] constexpr pointer try_push_back(const_reference value);
 
-  /// Appends a value by moving it if there is space. The value is left alone if the container is full.
-  /// @param[in] value value to move from
-  /// @return Pointer to the new element, or nullptr if the container is full
+  /**
+   * Appends a value by moving it if there is space. The value is left alone if the container is full.
+   *
+   * @param value value to move from
+   *
+   * @return Pointer to the new element, or nullptr if the container is full
+   */
   [[nodiscard]] constexpr pointer try_push_back(value_type &&value);
 
-  /// Appends an element constructed from arguments if there is space.
-  /// @param[in] args constructor arguments, left alone if the container is full
-  /// @return Pointer to the new element, or nullptr if the container is full
+  /**
+   * Appends an element constructed from arguments if there is space.
+   *
+   * @param args constructor arguments, left alone if the container is full
+   *
+   * @return Pointer to the new element, or nullptr if the container is full
+   */
   template <typename... Args> [[nodiscard]] constexpr pointer try_emplace_back(Args &&...args);
 
-  /// Appends a copy of a value without checking the capacity.
-  /// @param[in] value value to copy
-  /// @return Reference to the new element
-  /// @pre size() < capacity()
+  /**
+   * Appends a copy of a value without checking the capacity.
+   *
+   * @param value value to copy
+   *
+   * @return Reference to the new element
+   *
+   * @pre size() < capacity()
+   */
   constexpr reference unchecked_push_back(const_reference value);
 
-  /// Appends a value by moving it, without checking the capacity.
-  /// @param[in] value value to move from
-  /// @return Reference to the new element
-  /// @pre size() < capacity()
+  /**
+   * Appends a value by moving it, without checking the capacity.
+   *
+   * @param value value to move from
+   *
+   * @return Reference to the new element
+   *
+   * @pre size() < capacity()
+   */
   constexpr reference unchecked_push_back(value_type &&value);
 
-  /// Appends an element constructed from arguments without checking the capacity.
-  /// @param[in] args constructor arguments
-  /// @return Reference to the new element
-  /// @pre size() < capacity()
+  /**
+   * Appends an element constructed from arguments without checking the capacity.
+   *
+   * @param args constructor arguments
+   *
+   * @return Reference to the new element
+   *
+   * @pre size() < capacity()
+   */
   template <typename... Args> constexpr reference unchecked_emplace_back(Args &&...args);
 
-  /// Removes the last element.
-  /// @pre !empty()
+  /**
+   * Removes the last element.
+   *
+   * @pre !empty()
+   */
   constexpr void pop_back() noexcept;
 
-  /// Changes the number of elements. New elements are value-initialized.
-  /// @param[in] count new number of elements
-  /// @throws std::length_error if count > capacity()
+  /**
+   * Changes the number of elements. New elements are value-initialized.
+   *
+   * @param count new number of elements
+   *
+   * @throws std::length_error if count > capacity()
+   */
   constexpr void resize(size_type count);
 
-  /// Changes the number of elements. New elements are copies of a value.
-  /// @param[in] count new number of elements
-  /// @param[in] value value to copy, may be an element of this container
-  /// @throws std::length_error if count > capacity()
+  /**
+   * Changes the number of elements. New elements are copies of a value.
+   *
+   * @param count new number of elements
+   * @param value value to copy, may be an element of this container
+   *
+   * @throws std::length_error if count > capacity()
+   */
   constexpr void resize(size_type count, const_reference value);
 
-  /// Exchanges the elements with another container, element by element.
-  /// @param[in,out] other container to swap with
+  /**
+   * Exchanges the elements with another container, element by element.
+   *
+   * @param[in,out] other container to swap with
+   */
   constexpr void swap(static_vector &other) noexcept(Capacity == 0 || (std::is_nothrow_swappable_v<T> && std::is_nothrow_move_constructible_v<T>));
 
 private:
+  /// Elements and their number
   static_vector_detail::storage<T, Capacity> elements;
 
-  /// Throws if the given number of additional elements does not fit.
+  /**
+   * Throws if the given number of additional elements does not fit.
+   */
   constexpr void require_space(size_type additional) const;
 
-  /// Destroys all elements from the given index on.
+  /**
+   * Destroys all elements from the given index on.
+   */
   constexpr void truncate(size_type new_size) noexcept;
 
-  /// Converts the length of a range. Throws if it exceeds Capacity, also when size_type cannot represent it.
+  /**
+   * Converts the length of a range. Throws if it exceeds Capacity, also when size_type cannot represent it.
+   */
   template <typename Length> static constexpr size_type checked_length(Length length);
 
-  /// Converts a position to an index.
+  /**
+   * Converts a position to an index.
+   */
   constexpr difference_type index_of(const_iterator position) const noexcept;
 
-  /// Appends [first, first + additional); the space must have been checked.
+  /**
+   * Appends [first, first + additional); the space must have been checked.
+   */
   template <typename It> constexpr void append_counted(It first, size_type additional);
 
-  /// Appends [first, last).
+  /**
+   * Appends [first, last).
+   */
   template <typename It> constexpr void append_iterators(It first, It last);
 
-  /// Appends the elements of a range.
+  /**
+   * Appends the elements of a range.
+   */
   template <typename Range> constexpr void append_elements(Range &&range);
 
-  /// Appends [first, last), whose length is known only at the end. Removes the new elements again if they do not fit.
+  /**
+   * Appends [first, last), whose length is known only at the end. Removes the new elements again if they do not fit.
+   */
   template <typename It, typename Sentinel> constexpr void append_single_pass(It first, Sentinel last);
 
-  /// Appends elements constructed from the same arguments: none or one value. Has no effects if a constructor throws.
+  /**
+   * Appends elements constructed from the same arguments: none or one value. Has no effects if a constructor throws.
+   */
   template <typename... Args> constexpr void append_copies(size_type additional, Args const &...args);
 
-  /// Moves the elements from the index first_new to the end in front of position.
+  /**
+   * Moves the elements from the index first_new to the end in front of position.
+   */
   constexpr iterator rotate_into_place(difference_type position, size_type first_new);
 };
 
-/// Checks whether two containers have equal elements.
-/// @param[in] lhs first container
-/// @param[in] rhs second container
-/// @return true if the sizes and all elements are equal
+/**
+ * Checks whether two containers have equal elements.
+ *
+ * @param lhs first container
+ * @param rhs second container
+ *
+ * @return true if the sizes and all elements are equal
+ */
 template <typename T, std::size_t Capacity>
   requires requires(T const &value) {
     { value == value } -> std::convertible_to<bool>;
   }
 [[nodiscard]] constexpr bool operator==(static_vector<T, Capacity> const &lhs, static_vector<T, Capacity> const &rhs);
 
-/// Compares two containers lexicographically. Elements without operator<=> are compared with operator<.
-/// @param[in] lhs first container
-/// @param[in] rhs second container
-/// @return Ordering of the first pair of elements that differ, or of the sizes
+/**
+ * Compares two containers lexicographically. Elements without operator<=> are compared with operator<.
+ *
+ * @param lhs first container
+ * @param rhs second container
+ *
+ * @return Ordering of the first pair of elements that differ, or of the sizes
+ */
 template <static_vector_detail::ordered T, std::size_t Capacity>
 [[nodiscard]] constexpr auto operator<=>(static_vector<T, Capacity> const &lhs, static_vector<T, Capacity> const &rhs);
 
-/// Exchanges the elements of two containers.
-/// @param[in,out] lhs first container
-/// @param[in,out] rhs second container
+/**
+ * Exchanges the elements of two containers.
+ *
+ * @param[in,out] lhs first container
+ * @param[in,out] rhs second container
+ */
 template <typename T, std::size_t Capacity>
 constexpr void swap(static_vector<T, Capacity> &lhs, static_vector<T, Capacity> &rhs) noexcept(noexcept(lhs.swap(rhs)));
 
-/// Removes all elements that compare equal to a value.
-/// @param[in,out] container container to remove from
-/// @param[in] value value to remove, not an element of the container
-/// @return Number of removed elements
+/**
+ * Removes all elements that compare equal to a value.
+ *
+ * @param[in,out] container container to remove from
+ * @param value value to remove, not an element of the container
+ *
+ * @return Number of removed elements
+ */
 template <typename T, std::size_t Capacity, typename U = T> constexpr std::size_t erase(static_vector<T, Capacity> &container, U const &value);
 
-/// Removes all elements that satisfy a predicate.
-/// @param[in,out] container container to remove from
-/// @param[in] predicate unary predicate that returns true for the elements to remove
-/// @return Number of removed elements
+/**
+ * Removes all elements that satisfy a predicate.
+ *
+ * @param[in,out] container container to remove from
+ * @param predicate unary predicate that returns true for the elements to remove
+ *
+ * @return Number of removed elements
+ */
 template <typename T, std::size_t Capacity, typename Predicate>
 constexpr std::size_t erase_if(static_vector<T, Capacity> &container, Predicate predicate);
 
-/// @cond
+/** @cond */
 namespace static_vector_detail {
 
-/// Elements and their number, for types without a trivial destructor. Constant evaluation cannot construct elements one by one in an
-/// inactive array, so it takes memory from std::allocator, which never happens at run time.
+/**
+ * Elements and their number, for types without a trivial destructor. Constant evaluation cannot construct elements one by one in an
+ * inactive array, so it takes memory from std::allocator, which never happens at run time.
+ */
 template <typename T, std::size_t Capacity> class storage {
   union {
     T elements[Capacity];
@@ -519,7 +797,9 @@ public:
     }
   }
 
-  /// Must run before the first element is constructed.
+  /**
+   * Must run before the first element is constructed.
+   */
   constexpr void prepare() {
     if(std::is_constant_evaluated()) {
       if(allocated == nullptr) {
@@ -542,12 +822,16 @@ public:
   }
 };
 
-/// Elements and their number, for types with a trivial destructor. Constant evaluation initializes the whole array with the first element,
-/// so a constexpr variable can hold the container.
+/**
+ * Elements and their number, for types with a trivial destructor. Constant evaluation initializes the whole array with the first element,
+ * so a constexpr variable can hold the container.
+ */
 template <typename T, std::size_t Capacity>
   requires(Capacity != 0 && std::is_trivially_destructible_v<T>)
 class storage<T, Capacity> {
-  /// Largest capacity that copies of the first element fill, because each one takes part in a pack expansion.
+  /**
+   * Largest capacity that copies of the first element fill, because each one takes part in a pack expansion.
+   */
   static constexpr std::size_t largest_copied = 256;
 
   struct from_braces {};
@@ -572,7 +856,9 @@ class storage<T, Capacity> {
 public:
   std::size_t count = 0;
 
-  /// Must run before the first element is constructed.
+  /**
+   * Must run before the first element is constructed.
+   */
   constexpr void prepare() {
     if(std::is_constant_evaluated()) {
       if(count == 0) {
@@ -585,8 +871,11 @@ public:
     }
   }
 
-  /// Constructs the first element during constant evaluation if prepare() cannot: the others become copies of it.
-  /// @return false if the element is still to be constructed
+  /**
+   * Constructs the first element during constant evaluation if prepare() cannot: the others become copies of it.
+   *
+   * @return false if the element is still to be constructed
+   */
   template <typename... Args> constexpr bool construct_first(Args &&...args) {
     if constexpr(Capacity <= largest_copied && std::is_trivially_copy_constructible_v<T> && !constexpr_default_constructible<T> &&
                  !constexpr_explicitly_default_constructible<T>) {
@@ -1142,7 +1431,7 @@ constexpr std::size_t erase_if(static_vector<T, Capacity> &container, Predicate 
   return old_size - container.size();
 }
 
-/// @endcond
+/** @endcond */
 
 } // namespace ecpp
 

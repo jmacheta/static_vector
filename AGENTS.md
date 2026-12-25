@@ -66,6 +66,8 @@ These mutants survive, and no unit test can kill them:
 - Every member is `constexpr` and works without exceptions and RTTI.
 - Include guards, `snake_case`, template parameters in `CamelCase`, no `_` suffix on members. Every member is declared with a
   Doxygen comment and defined at the end of the file. Comments are at most two short sentences.
+- Doxygen comments of functions, classes, concepts and namespaces are `/** */` blocks, with an empty line before `@param`, `@return` and
+  `@throws`. Only fields and type aliases have one-line `///` or `///<` comments, never several lines of them.
 - Headers are added with `FILE_SET HEADERS`, not `target_include_directories`. Options are defined only in the top-level
   `CMakeLists.txt`.
 

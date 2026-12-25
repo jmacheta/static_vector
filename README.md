@@ -63,7 +63,7 @@ CMake 3.25 or newer is required. Pick your way:
 With [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) included in your project:
 
 ```cmake
-CPMAddPackage("gh:jmacheta/static_vector@2.0.1")
+CPMAddPackage("gh:jmacheta/static_vector@2.0.0")
 
 target_link_libraries(my_target PRIVATE ecpp::static_vector)
 ```
@@ -78,7 +78,7 @@ include(FetchContent)
 FetchContent_Declare(
   static_vector
   GIT_REPOSITORY https://github.com/jmacheta/static_vector.git
-  GIT_TAG v2.0.1
+  GIT_TAG v2.0.0
 )
 FetchContent_MakeAvailable(static_vector)
 
@@ -93,7 +93,7 @@ target_link_libraries(my_target PRIVATE ecpp::static_vector)
 Install the library once:
 
 ```sh
-git clone --branch v2.0.1 https://github.com/jmacheta/static_vector.git
+git clone --branch v2.0.0 https://github.com/jmacheta/static_vector.git
 cmake -S static_vector -B static_vector/build -DSTATIC_VECTOR_TESTS=OFF
 cmake --install static_vector/build --prefix /your/prefix
 ```
