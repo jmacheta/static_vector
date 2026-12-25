@@ -21,6 +21,7 @@ permissions:
 jobs:
   sync_version_tags:
     name: Sync version tags
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

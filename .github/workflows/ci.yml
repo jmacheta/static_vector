@@ -87,11 +87,12 @@ jobs:
       - name: Configure
         run: cmake --preset native-clang
 
-      # One entry per file: the Debug one, and of the files built twice the one with the shortest command.
+      # One entry per file: the Debug one, and of the shared tests the one that tests static_vector.
       - name: clang-tidy
         run: |
           mkdir build/tidy
-          jq 'map(select((.output | contains("Debug")) and (.file | contains(".cpm-cache") | not))) | unique_by(.file)' \
+          jq 'map(select((.output | contains("Debug")) and (.file | contains(".cpm-cache") | not) and
+                      (.command | contains("STATIC_VECTOR_TEST_REFERENCE") | not))) | unique_by(.file)' \
             build/native-clang/compile_commands.json > build/tidy/compile_commands.json
           jq -r '.[].file' build/tidy/compile_commands.json |
             xargs -P "$(nproc)" -I{} clang-tidy-21 -p build/tidy --quiet --warnings-as-errors='*' --header-filter='(src/include|tests)/' {}

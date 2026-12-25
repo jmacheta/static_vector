@@ -64,7 +64,7 @@ These mutants survive, and no unit test can kill them:
   `std::vector` with any standard library, the standard does not guarantee it: move it to `ut_static_capacity.cpp`.
 - The arguments of one call are evaluated in any order: do not modify and read a container in the same `EXPECT_EQ`.
 - Every member is `constexpr` and works without exceptions and RTTI.
-- Include guards, `snake_case`, template parameters in `CamelCase`, no `_` suffix on members. Every member is declared with a
+- Include guards, `snake_case`, template parameters in `CamelCase`, no `_` suffix on members. Every member of `static_vector` is declared with a
   Doxygen comment and defined at the end of the file. Comments are at most two short sentences.
 - Doxygen comments of functions, classes, concepts and namespaces are `/** */` blocks, with an empty line before `@param`, `@return` and
   `@throws`. Only fields and type aliases have one-line `///` or `///<` comments, never several lines of them.

@@ -82,6 +82,16 @@ TEST(static_capacity, single_pass_assignment_that_fails_leaves_nothing) {
 #endif
 }
 
+// Iterators of iota are random access, but their C++17 category is only input.
+TEST(static_capacity, failed_assignment_from_view_iterators_keeps_the_elements) {
+  auto const range = std::views::iota(0, 5);
+  numbers values{1, 2};
+  EXPECT_LENGTH_ERROR(values.assign(range.begin(), range.end()));
+  EXPECT_EQ(values, (numbers{1, 2}));
+  values.assign(range.begin(), range.begin() + 3);
+  EXPECT_EQ(values, (numbers{0, 1, 2}));
+}
+
 TEST(static_capacity, single_pass_insertion_that_fails_keeps_the_elements) {
   numbers values{1, 2};
   int position = 0;

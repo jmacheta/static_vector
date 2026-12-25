@@ -35,6 +35,13 @@ concept legacy_input_iterator = requires { typename std::iterator_traits<It>::it
                                 std::convertible_to<typename std::iterator_traits<It>::iterator_category, std::input_iterator_tag>;
 
 /**
+ * An iterator whose range can be read twice: by its C++17 category or, like the iterators of many views, only by its C++20 concept.
+ */
+template <typename It>
+concept multi_pass_iterator =
+    std::forward_iterator<It> || std::derived_from<typename std::iterator_traits<It>::iterator_category, std::forward_iterator_tag>;
+
+/**
  * A range whose elements convert to T.
  */
 template <typename Range, typename T>
@@ -72,27 +79,33 @@ concept constexpr_default_constructible =
 template <typename T>
 concept constexpr_explicitly_default_constructible = requires { typename std::bool_constant<(static_cast<void>(T()), true)>; };
 
-[[noreturn]] inline void throw_length_error();
-[[noreturn]] inline void throw_out_of_range();
+// Since C++26 constant expressions can throw and catch.
+#if defined(__cpp_constexpr_exceptions) && defined(__cpp_lib_constexpr_exceptions)
+#define ECPP_STATIC_VECTOR_THROWING constexpr
+#else
+#define ECPP_STATIC_VECTOR_THROWING inline
+#endif
+[[noreturn]] ECPP_STATIC_VECTOR_THROWING void throw_length_error();
+[[noreturn]] ECPP_STATIC_VECTOR_THROWING void throw_out_of_range();
 
 } // namespace static_vector_detail
 
 /**
  * Container with the interface of std::vector that keeps up to Capacity elements inside the object and never allocates memory at run time.
  *
- * Every member function of std::vector that is not listed below behaves as described in the C++ standard, with these differences:
+ * The members behave as those of std::vector in the C++ standard, with these differences:
  * - capacity() is always Capacity. An operation that would exceed it throws std::length_error and leaves the elements unchanged,
  *   except for assign() and assign_range() from a single-pass range, which leave the container empty.
  * - Moving and swapping work element by element, so they take linear time and invalidate iterators, pointers and references.
  * - There is no allocator, and T must be a complete type.
- * - Inserting several elements needs a swappable T.
+ * - Swapping and inserting several elements need a swappable T.
  * - In constant expressions, a T with a trivial destructor needs a constexpr default constructor or, up to a capacity of 256, a trivial
  *   copy constructor. Each append to an empty container then initializes all of the storage.
  * - In builds without exceptions, errors call std::abort().
  *
  * The range members of C++23 are available in C++20 too. The try_ and unchecked_ members are those of std::inplace_vector (C++26), but
  * the try_ members return a pointer instead of an optional reference.
- * Violated preconditions are caught by assert, so only in builds without NDEBUG.
+ * Bad indices and positions are caught by assert, so only in builds without NDEBUG.
  *
  * @tparam T type of the elements
  * @tparam Capacity largest number of elements, may be 0
@@ -829,9 +842,7 @@ public:
 template <typename T, std::size_t Capacity>
   requires(Capacity != 0 && std::is_trivially_destructible_v<T>)
 class storage<T, Capacity> {
-  /**
-   * Largest capacity that copies of the first element fill, because each one takes part in a pack expansion.
-   */
+  /// Largest capacity filled with copies of the first element; each one takes part in a pack expansion
   static constexpr std::size_t largest_copied = 256;
 
   struct from_braces {};
@@ -902,7 +913,7 @@ public:
   [[nodiscard]] constexpr T const *data() const noexcept { return nullptr; }
 };
 
-inline void throw_length_error() {
+ECPP_STATIC_VECTOR_THROWING void throw_length_error() {
 #ifdef __cpp_exceptions
   throw std::length_error("static_vector capacity exceeded");
 #else
@@ -910,13 +921,14 @@ inline void throw_length_error() {
 #endif
 }
 
-inline void throw_out_of_range() {
+ECPP_STATIC_VECTOR_THROWING void throw_out_of_range() {
 #ifdef __cpp_exceptions
   throw std::out_of_range("static_vector index out of range");
 #else
   std::abort();
 #endif
 }
+#undef ECPP_STATIC_VECTOR_THROWING
 
 struct synth_three_way {
   template <typename T> constexpr auto operator()(T const &lhs, T const &rhs) const {
@@ -1006,8 +1018,7 @@ constexpr void static_vector<T, Capacity>::append_single_pass(It first, Sentinel
 }
 
 template <typename T, std::size_t Capacity> template <typename It> constexpr void static_vector<T, Capacity>::append_iterators(It first, It last) {
-  using category = typename std::iterator_traits<It>::iterator_category;
-  if constexpr(std::derived_from<category, std::forward_iterator_tag>) {
+  if constexpr(static_vector_detail::multi_pass_iterator<It>) {
     auto const additional = checked_length(std::distance(first, last));
     require_space(additional);
     append_counted(first, additional);
@@ -1118,14 +1129,14 @@ constexpr auto static_vector<T, Capacity>::operator=(std::initializer_list<value
 
 template <typename T, std::size_t Capacity> constexpr void static_vector<T, Capacity>::assign(size_type count, const_reference value) {
   reserve(count);
-  std::fill(begin(), begin() + std::min(elements.count, count), value);
+  std::fill(begin(), begin() + (std::min)(elements.count, count), value); // parentheses: windows.h defines min as a macro
   resize(count, value);
 }
 
 template <typename T, std::size_t Capacity>
 template <static_vector_detail::legacy_input_iterator InputIt>
 constexpr void static_vector<T, Capacity>::assign(InputIt first, InputIt last) {
-  if constexpr(std::derived_from<typename std::iterator_traits<InputIt>::iterator_category, std::forward_iterator_tag>) {
+  if constexpr(static_vector_detail::multi_pass_iterator<InputIt>) {
     checked_length(std::distance(first, last));
   }
   clear();

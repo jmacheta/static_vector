@@ -1,14 +1,24 @@
-#include <ecpp/static_vector.hpp>
-
+#include <algorithm>
 #include <array>
+#include <compare>
+#include <concepts>
 #include <cstddef>
 #include <initializer_list>
 #include <iterator>
+#include <memory>
 #include <ranges>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 #include <type_traits>
 #include <utility>
+
+// As windows.h does. The standard headers come first, because those of libstdc++ do not support it.
+#define min(lhs, rhs) (((lhs) < (rhs)) ? (lhs) : (rhs)) // NOLINT(readability-identifier-naming)
+#define max(lhs, rhs) (((lhs) > (rhs)) ? (lhs) : (rhs)) // NOLINT(readability-identifier-naming)
+#include <ecpp/static_vector.hpp>
+#undef min
+#undef max
 
 namespace {
 
@@ -107,8 +117,12 @@ constexpr bool move_only_elements() {
   values.push_back(move_only(3));
   values.insert(values.begin() + 1, move_only(2));
   bool const full = values.try_emplace_back(4) == nullptr;
+  values.clear();
+  bool const added = values.try_push_back(move_only(1)) != nullptr;
+  values.unchecked_push_back(move_only(2));
+  values.unchecked_emplace_back(3);
   static_vector<move_only, 3> const target(std::move(values));
-  return full && target.size() == 3 && target[1].value == 2;
+  return full && added && target.size() == 3 && target[1].value == 2;
 }
 static_assert(move_only_elements());
 
@@ -136,6 +150,28 @@ constexpr bool constructors_run_once() {
   return next == 3 && tickets[0].number == 1 && tickets[1].number == 2;
 }
 static_assert(constructors_run_once());
+
+// Such elements work up to a capacity of 256.
+constexpr bool largest_without_default() {
+  static_vector<no_default, 256> values;
+  values.emplace_back(1);
+  values.emplace_back(2);
+  return values.back().value == 2;
+}
+static_assert(largest_without_default());
+
+#if defined(__cpp_constexpr_exceptions) && defined(__cpp_lib_constexpr_exceptions)
+constexpr bool errors_are_caught() {
+  static_vector<int, 2> values{1, 2};
+  try {
+    values.push_back(3);
+  } catch(std::length_error const &) {
+    return values.size() == 2;
+  }
+  return false;
+}
+static_assert(errors_are_caught());
+#endif
 
 struct explicit_default {
   int value = 2;
@@ -217,6 +253,7 @@ static_assert(std::is_nothrow_default_constructible_v<static_vector<throwing_mov
 static_assert(std::is_nothrow_move_constructible_v<static_vector<int, 3>> && std::is_nothrow_move_assignable_v<static_vector<int, 3>>);
 static_assert(std::is_nothrow_swappable_v<static_vector<int, 3>>);
 static_assert(!std::is_nothrow_move_constructible_v<static_vector<throwing_move, 3>>);
+static_assert(!std::is_nothrow_swappable_v<static_vector<throwing_move, 3>>);
 static_assert(!std::is_nothrow_move_assignable_v<static_vector<throwing_move, 3>>);
 static_assert(std::is_nothrow_move_constructible_v<static_vector<throwing_move, 0>>);
 

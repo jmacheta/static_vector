@@ -24,7 +24,7 @@ values.append_range(std::array{5, 6});
 erase_if(values, [](int value) { return value % 2 != 0; }); // 0 2 4 6
 ```
 
-**[▶ Try it on Compiler Explorer](https://godbolt.org/z/PMfYTzP97)**: a short program that runs, ends itself on any heap allocation
+**[▶ Try it on Compiler Explorer](https://godbolt.org/z/PMfYTzP97)**: a short program that runs, ends itself on any use of `operator new`
 and compiles with GCC, Clang, MSVC and for a Cortex-M0. On x86-64 this function from it becomes
 `mov eax, 3; ret`:
 
@@ -50,12 +50,12 @@ int last_of_three() {
 | --- | :---: | :---: | :---: | :---: |
 | No heap | ✅ | ❌ | ✅ | ✅ |
 | Variable size | ❌ | ✅ | ✅ | ✅ |
-| Works in C++20 | ✅ | ✅ | ❌ (C++26) | ✅ |
+| Works in C++20 | ✅ | ✅ | ❌ | ✅ |
 | Grows beyond a fixed capacity | ❌ | ✅ | ❌ | ❌ |
 
 ## Installation
 
-CMake 3.25 or newer is required. Pick your way:
+Pick your way. All but the last need CMake 3.25 or newer.
 
 <details open>
 <summary><b>CPM.cmake</b></summary>
@@ -140,10 +140,10 @@ result and dereferencing it works with both.
 | Move and swap | Element by element: linear time, iterators and references do not follow the elements; `noexcept` only if the operations of `T` are |
 | Allocator | None: no `allocator_type`, no `get_allocator()`, no constructors that take one |
 | `std::erase`, `std::erase_if` | Call `erase(values, x)` and `erase_if(values, predicate)` without `std::` |
-| Element type | Must be complete where the container is declared, and swappable to insert several elements at once |
+| Element type | Must be complete where the container is declared, and swappable to swap containers or insert several elements at once |
 | Constant expressions | An element type with a trivial destructor needs a `constexpr` default constructor or, up to a capacity of 256, a trivial copy constructor; for a `constexpr` variable that default constructor must initialize every member |
 | Iterators | Plain pointers, so `values.erase(0)` compiles (and is an error) where a `std::vector` with class iterators rejects it |
-| Global containers | Take their full size in RAM, and in flash too if they are initialized with elements at compile time |
+| Global containers | Take their full size: `constexpr` ones in flash, others in RAM, and in flash too if they start with elements known at compile time |
 | Class template argument deduction | Not available, the capacity cannot be deduced |
 | `static_vector<bool, N>` | An ordinary container of `bool`, not a bit set |
 | Violated preconditions | Bad indices and positions are caught by `assert`, for example `values[values.size()]` or `values.erase(values.end())` |

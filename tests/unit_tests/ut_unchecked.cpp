@@ -28,6 +28,20 @@ TEST(try_push_back, a_rejected_value_is_not_moved) {
   EXPECT_EQ(value, long_string('c'));
 }
 
+namespace {
+struct no_address {
+  int value;
+  void operator&() const = delete;
+};
+} // namespace
+
+TEST(try_push_back, elements_that_overload_the_address_operator) {
+  ecpp::static_vector<no_address, 4> values;
+  EXPECT_EQ(values.try_push_back({2})->value, 2);
+  values.insert(values.begin(), no_address{1});
+  EXPECT_EQ(values.front().value, 1);
+}
+
 TEST(try_emplace_back, constructs_in_place) {
   strings values;
   auto *const element = values.try_emplace_back(40U, 'a');
