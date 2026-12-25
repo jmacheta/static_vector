@@ -135,8 +135,8 @@ it, and a small class with the main part of its interface everywhere else.
 
 To turn calls that may exceed the capacity into compile errors, define `ECPP_STATIC_VECTOR_NO_THROWING_MEMBERS`, or set the CMake
 option `STATIC_VECTOR_NO_THROWING_MEMBERS`. It removes `push_back`, `emplace_back`, `append_range`, `insert`, `insert_range`,
-`emplace`, `assign`, `assign_range`, `resize`, `reserve` and `at`. What remains can still fail in one place: constructors and
-`values = {1, 2, 3}` with more elements than the capacity.
+`emplace`, `assign`, `assign_range`, `resize`, `reserve` and `at`. Constructors and `values = {1, 2, 3}` remain, and still fail
+with more elements than the capacity.
 
 Compile all files of a program either with exceptions or without them. The linker keeps one copy of each function, so in a mixed
 program an error may call `std::abort()` even in a file that expects an exception.
@@ -165,7 +165,7 @@ happens then. Where the check of `values[i]` costs too much, iterate or use `val
 | Allocator | None: no `allocator_type`, no `get_allocator()`, no constructors that take one |
 | `std::erase`, `std::erase_if` | Call `erase(values, x)` and `erase_if(values, predicate)` without `std::`, which works with `std::vector` too; the standard forbids adding overloads to `std` |
 | Element type | Must be complete where the container is declared, and swappable to swap containers or insert several elements at once |
-| Constant expressions | An element type with a trivial destructor needs a `constexpr` default constructor or, up to a capacity of 256, a trivial copy constructor; for a `constexpr` variable that default constructor must initialize every member |
+| Constant expressions | An element type with a trivial destructor needs a `constexpr` default constructor or, up to a capacity of 256, a trivial copy constructor; for a `constexpr` variable that default constructor must initialize every member. GCC 16 accepts more, other compilers do not |
 | Iterators | Plain pointers, so `values.erase(0)` compiles (and is an error) where a `std::vector` with class iterators rejects it |
 | Global containers | Take their full size: `constexpr` ones in flash, others in RAM, and in flash too if they start with elements known at compile time |
 | Class template argument deduction | Not available, the capacity cannot be deduced |
