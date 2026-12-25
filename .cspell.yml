@@ -69,6 +69,7 @@ words:
  - msvc
  - mthumb
  - noexcept
+ - nolintnextline
  - nullptr
  - paramdoc
  - penv
